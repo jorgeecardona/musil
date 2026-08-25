@@ -136,6 +136,39 @@ prove it, but you accept it as a foundation. A cloud SLA is unverified — you s
 eventually measure or document it. Using `status="axiom"` vs `status="unverified"` makes the
 distinction explicit.
 
+## Faults that build, and faults that correlate
+
+An `EnvironmentSpec` behavior fires wherever its guard holds, which covers "this can happen at any
+moment" and nothing else. Two disturbance classes need more than that, and
+[`musil.faults`](api.md#faults-accumulator-cohort_faults) supplies both as ordinary `Action`s you
+put in `behaviors`:
+
+**A fault that builds.** A leak that OOMs at age T, a certificate that expires, a disk that fills.
+The trigger is a quantity that accumulates, not a moment in time. `accumulator` gives the model a
+bounded counter and `Accumulator.fault` the transition that fires when it crosses a threshold, so
+the counterexample carries the cause and the model can answer whether a cap would have prevented it.
+`in_lockstep` advances several counters in one atomic step, for the case where the counter is shared
+time rather than a per-actor resource.
+
+**A fault that correlates.** N actors that share a fate — one roll, one lease, one rack — and fail
+together in one step. This is not reachable by independent per-actor behaviors as soon as the model
+bounds concurrent failure, which real models do (`k8s:eviction-rate-bounded` is exactly such a
+bound). The budget is right about voluntary disruptions and says nothing about shared fate, so the
+cohort needs its own primitive: `cohort_faults` builds one action per cohort that takes every member
+down at once, and one that brings them back.
+
+```python
+env = EnvironmentSpec(
+    name="paas",
+    behaviors=[*per_node_deaths, *cohort_faults(cohorts={"fleet": range(N)}, ...)],
+    assumptions={ONE_AT_A_TIME.name: ONE_AT_A_TIME},
+)
+```
+
+Worked through end to end in [Fleet aging](examples/fleet_aging.md). In the simulation layer the
+counterpart is `shares_fate`, which expands one correlated failure into the matched per-node
+`Crash`es a `FaultSchedule` holds.
+
 ## Simulation: `AdversarialNode` and `NetworkModel.mutate`
 
 For simulation testing (message-passing, not global-state BFS), musil provides two injection

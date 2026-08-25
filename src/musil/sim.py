@@ -88,6 +88,27 @@ class Crash:
         return node == self.node and self.start <= t < self.end
 
 
+def shares_fate(
+    nodes: Iterable[str], *, start: int, end: int, lose_state: bool = False
+) -> tuple[Crash, ...]:
+    """One correlated failure, expanded into the per-node ``Crash``es a ``FaultSchedule`` holds:
+    every node in ``nodes`` is down over the SAME ``[start, end)`` window and comes back at the same
+    instant.
+
+    ``Crash`` is per-node by construction, so a shared-fate failure -- one roll, one lease, one rack
+    -- can only be written as N crashes with hand-matched windows. Matching them by hand is the part
+    that silently drifts: one mistyped ``start`` turns the correlated failure the run was meant to
+    exercise into two independent ones the system survives, and nothing reports that the test stopped
+    testing what it says. Naming the set once fixes the window for all of them.
+
+    The explicit-state counterpart is ``musil.faults.cohort_faults``, which makes the whole cohort
+    fail in a single atomic transition of a ``check``/``check_open`` model."""
+    members = tuple(nodes)
+    if not members:
+        raise ValueError("shares_fate needs at least one node")
+    return tuple(Crash(node=n, start=start, end=end, lose_state=lose_state) for n in members)
+
+
 @dataclass(frozen=True, slots=True)
 class FaultSchedule:
     """A fixed set of sustained faults for one run. ``heal_time()`` is when the last fault lifts (the

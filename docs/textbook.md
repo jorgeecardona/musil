@@ -85,6 +85,7 @@ adversarially. `check_open` and `EnvironmentSpec` extend the BFS to include thos
 | Example | Bug / lesson | musil feature |
 |---------|-------------|---------------|
 | [K8s scheduler](examples/k8s_scheduler.md) | Pod eviction violates availability unless the service restarts; residual obligations surfaced | `check_open`, `EnvironmentSpec`, `Assumption` |
+| [Fleet aging](examples/fleet_aging.md) | A cohort born together dies together; independent faults under a disruption budget cannot reach it, and a jittered fleet makes it unreachable | `accumulator`, `in_lockstep`, `cohort_faults` |
 | [Byzantine service](examples/byzantine_service.md) | Wrong answers and wire corruption; validation and mutation hooks catch both | `AdversarialNode`, `NetworkModel.mutate` |
 | [Multi-environment composition](examples/open_system_composed.md) | K8s + AWS + etcd faults composed into a single BFS | `check_open` with multiple envs |
 | [TCAS II](examples/tcas.md) | Four scenarios: correct coordination, Überlingen (pilot deviates), post-fix, Tenerife (v7.1 reversal) | `check_open`, `EnvironmentSpec`, `Assumption` |

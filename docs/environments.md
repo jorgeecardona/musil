@@ -111,6 +111,7 @@ Models Linux process and filesystem faults.
 | `linux:signal-delivery` | unverified | Linux man-pages: signal(7) |
 | `linux:fs-rename-atomic` | **verified** | Linux man-pages: rename(2) |
 | `linux:enospc-recoverable` | unverified | Operational assumption |
+| `linux:leak-monotone` | unverified | Operational assumption |
 
 **Factories:**
 
@@ -118,6 +119,16 @@ Models Linux process and filesystem faults.
   — `EnvironmentSpec` for OOM kills and SIGTERM
 - `fs_faults(*, can_enospc, on_enospc, extra_assumptions=None)`
   — `EnvironmentSpec` for ENOSPC filesystem errors
+- `memory_leak(*, get_used, put_used, limit, on_oom_kill, step=1, can_leak=None, threshold=None, extra_assumptions=None)`
+  — `EnvironmentSpec` for a resource that GROWS until the kernel kills the process. `process_faults`
+  models an OOM that can happen at any moment and says nothing about why; this one carries the cause
+  in the state, so the counterexample shows the growth that led to the kill and the model can answer
+  whether a bigger limit or a smaller step would have prevented it. Behaviors are
+  `linux:memory:grow` and `linux:oom-kill-on-growth` (named apart from `linux:oom-kill` so both stay
+  distinguishable in a trace and in `coverage`). See
+  [Fleet aging](examples/fleet_aging.md) for the same idea applied to node age.
+- `oom_notifier(*, msg="linux:oom-kill")` — `AdversarialNode`
+- `signal_sender(*, signal="SIGTERM")` — `AdversarialNode`
 - `oom_notifier(*, msg="linux:oom-kill")` — `AdversarialNode`
 - `signal_sender(*, signal="SIGTERM")` — `AdversarialNode`
 

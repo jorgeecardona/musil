@@ -33,9 +33,11 @@ from musil.environments.k8s import (
 from musil.environments.linux import (
     ENOSPC_RECOVERABLE,
     FS_RENAME_ATOMIC,
+    LEAK_MONOTONE,
     OOM_KILLER_BOUNDED,
     SIGNAL_DELIVERY,
     fs_faults,
+    memory_leak,
     process_faults,
     signal_sender,
 )
@@ -60,6 +62,26 @@ class Svc:
 
     status: str = "running"   # "running" | "evicted" | "killed" | "failed"
     retries: int = 0
+
+
+@dataclass(frozen=True)
+class Leaky:
+    """A process with a resource that grows, for the memory_leak contract."""
+
+    used: int = 0
+    alive: bool = True
+
+
+def _used(s: Leaky) -> int:
+    return s.used
+
+
+def _put_used(s: Leaky, n: int) -> Leaky:
+    return replace(s, used=n)
+
+
+def _kill_and_reset(s: Leaky) -> Leaky:
+    return replace(s, alive=False, used=0)
 
 
 # ---------------------------------------------------------------------------
@@ -259,6 +281,50 @@ class TestLinuxEnvironment:
         env = process_faults(can_oom_kill=_can_run, on_oom_kill=_kill)
         assert OOM_KILLER_BOUNDED.name in env.assumptions
         assert SIGNAL_DELIVERY.name in env.assumptions
+
+    def test_memory_leak_adds_a_growth_step_and_a_kill_at_the_limit(self) -> None:
+        env = memory_leak(
+            get_used=_used, put_used=_put_used, limit=2, on_oom_kill=_kill_and_reset
+        )
+        assert env.name == "linux"
+        assert [b.name for b in env.behaviors] == ["linux:memory:grow", "linux:oom-kill-on-growth"]
+        assert LEAK_MONOTONE.name in env.assumptions
+        assert OOM_KILLER_BOUNDED.name in env.assumptions
+
+    def test_the_growth_oom_carries_its_cause_in_the_counterexample(self) -> None:
+        # the point of the growing OOM over the instantaneous one: the trace says WHY it fired, so
+        # the model can answer whether a bigger limit or a smaller step would have prevented it.
+        model: Model[Leaky] = Model(
+            init=Leaky(),
+            actions=[Action("serve", lambda s: s.alive, lambda s: s)],
+            invariants={"alive": lambda s: s.alive},
+        )
+        result = check_open(
+            model,
+            memory_leak(
+                get_used=_used,
+                put_used=_put_used,
+                limit=2,
+                on_oom_kill=_kill_and_reset,
+                can_leak=lambda s: s.alive,
+            ),
+        )
+        assert not result.ok
+        assert result.result.invariant == "alive"
+        assert [step.action for step in result.result.trace] == [
+            "<init>",
+            "linux:memory:grow",
+            "linux:memory:grow",
+            "linux:oom-kill-on-growth",
+        ]
+
+    def test_a_threshold_below_the_limit_kills_early(self) -> None:
+        env = memory_leak(
+            get_used=_used, put_used=_put_used, limit=4, threshold=1, on_oom_kill=_kill_and_reset
+        )
+        kill = env.behaviors[1]
+        assert not kill.enabled(Leaky(used=0))
+        assert kill.enabled(Leaky(used=1))
 
     def test_enospc_assumption_present(self) -> None:
         env = fs_faults(can_enospc=_can_run, on_enospc=_fail)

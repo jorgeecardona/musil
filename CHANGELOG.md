@@ -4,6 +4,42 @@ All notable changes to musil are documented here. Versioning is [SemVer](https:/
 
 ## [Unreleased]
 
+### Added — `musil.faults`: a fault that BUILDS, and a fault that CORRELATES
+
+- Closes two gaps that a fixed-schedule fault layer cannot state. Both surfaced from a real incident
+  (a node cohort born in one roll, each node dying at ~10h of age, so the whole fleet went down in
+  the same minute); neither could be expressed, so no model could reach the state.
+- **`accumulator(get=, put=, limit=, step=, grows=)`** — a bounded, monotone counter over a field of
+  the caller's state (an age, a leak, a fill). Growth clamps at `limit`, so the counter contributes a
+  fixed number of values to the space, finite by construction rather than by hitting `max_states`.
+  `Accumulator.fault(name=, threshold=, effect=, when=)` is the transition that fires once it
+  crosses; a threshold above the limit **raises** rather than building a fault that can never fire.
+  `over` exposes the guard, `reached`/`saturated` answer whether the growth got anywhere in the
+  reachable space.
+- **`in_lockstep(*accumulators)`** — one atomic action that grows every counter that can grow. N
+  separate growth actions model *independent* advance, which is right for a per-process resource and
+  wrong for shared time: a cohort born together ages together, and the interleaved model spends its
+  time stepping around the one state that matters. Guards are read from the state *before* the step,
+  so an urgency condition that goes false when the first member advances cannot strand the rest.
+- **`cohort_faults(cohorts=, fail=, failed=, heal=, when=)`** — correlated failure as one atomic
+  transition per cohort (and one heal edge). The argument is not that BFS could not schedule N
+  single failures back to back — it can — but that real models bound concurrent failure (a
+  disruption budget, "at most f of N"), and under that bound every interleaving of independent
+  failures leaves a survivor. The budget is right about voluntary disruptions and says nothing about
+  shared fate, so the cohort transition is the one it does not get to constrain.
+- **`sim.shares_fate(nodes, start=, end=)`** — the simulation-layer counterpart: one correlated
+  failure expanded into the matched per-node `Crash`es a `FaultSchedule` holds, so the window is
+  named once instead of being N hand-matched numbers that drift apart silently.
+- **`environments.linux.memory_leak(...)`** — an `EnvironmentSpec` for growth → OOM, the counterpart
+  to `process_faults`' instantaneous kill: behaviors `linux:memory:grow` and
+  `linux:oom-kill-on-growth`, plus the new `linux:leak-monotone` assumption (a process that *can*
+  return memory is over-approximated by this contract, so an OOM it finds may be spurious).
+- New chapter `examples/fleet_aging.py` + `docs/examples/fleet_aging.md`: the same fleet checked
+  three ways — independent deaths under the budget (**OK**, and the design is not safe), the same
+  fleet with the cohort fault (**violated in four steps**), and a jittered fleet where the fault is
+  reported by `coverage` as never enabled, which is the difference between "the design prevents it"
+  and "nobody injected it".
+
 ### Added — `coverage`: a green `check` does not say your behaviour was ever explored
 
 - `coverage(model)` / `coverage_of(graph, model)` report, over the reachable graph, the actions that

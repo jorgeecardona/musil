@@ -26,6 +26,7 @@ from collections.abc import Callable, Hashable
 
 from musil.core import Action
 from musil.env import Assumption, EnvironmentSpec
+from musil.faults import accumulator
 from musil.sim import AdversarialNode, Context
 
 # ---------------------------------------------------------------------------
@@ -60,6 +61,17 @@ FS_RENAME_ATOMIC = Assumption(
     ),
     status="verified",
     source="Linux man-pages: rename(2) § NOTES",
+)
+
+LEAK_MONOTONE = Assumption(
+    name="linux:leak-monotone",
+    description=(
+        "The leaked resource is never returned while the process runs -- no GC pass, compaction, "
+        "or cache eviction gives any of it back. A process that CAN return memory is "
+        "over-approximated by this contract, so an OOM it finds may be spurious"
+    ),
+    status="unverified",
+    source="Operational assumption -- must be verified per process",
 )
 
 ENOSPC_RECOVERABLE = Assumption(
@@ -132,6 +144,57 @@ def fs_faults[S: Hashable](
         behaviors=[Action("linux:enospc", can_enospc, on_enospc)],
         assumptions=assumptions,
     )
+
+
+def memory_leak[S: Hashable](
+    *,
+    get_used: Callable[[S], int],
+    put_used: Callable[[S, int], S],
+    limit: int,
+    on_oom_kill: Callable[[S], S],
+    step: int = 1,
+    can_leak: Callable[[S], bool] | None = None,
+    threshold: int | None = None,
+    extra_assumptions: dict[str, Assumption] | None = None,
+) -> EnvironmentSpec[S]:
+    """EnvironmentSpec for a resource that GROWS until the kernel kills the process -- the
+    counterpart to ``process_faults``' instantaneous OOM.
+
+    ``process_faults`` models an OOM kill that can happen at any moment; nothing in the model says
+    *why*, so it cannot answer whether a cap, a restart interval, or a smaller cache would prevent
+    it. This one carries the cause: a counter in the caller's state (``get_used`` / ``put_used``)
+    that climbs by ``step`` per leak step while ``can_leak`` holds, and a kill that fires exactly
+    when it reaches ``threshold`` (defaulting to ``limit``).
+
+    Behaviors added:
+    - ``linux:memory:grow``: the process leaks another ``step`` (bounded at ``limit``)
+    - ``linux:oom-kill-on-growth``: the OOM killer terminates the process once the counter crosses
+      ``threshold``. Named apart from ``process_faults``' ``linux:oom-kill`` so the two stay
+      distinguishable in a trace, and in ``coverage``, when a model uses both.
+
+    ``on_oom_kill`` should also reset the counter if the process restarts (``put_used(s, 0)``) --
+    a restarted process starts leaking from zero, and a model that forgets this pins the state at
+    the limit forever and reports a deadlock or an immediate re-kill.
+
+    Pre-wired assumptions: ``OOM_KILLER_BOUNDED``, ``LEAK_MONOTONE``.
+    """
+    leak = accumulator(
+        get=get_used, put=put_used, limit=limit, step=step, name="linux:memory", grows=can_leak
+    )
+    kill = leak.fault(
+        name="linux:oom-kill-on-growth",
+        threshold=limit if threshold is None else threshold,
+        effect=on_oom_kill,
+    )
+
+    assumptions: dict[str, Assumption] = {
+        OOM_KILLER_BOUNDED.name: OOM_KILLER_BOUNDED,
+        LEAK_MONOTONE.name: LEAK_MONOTONE,
+    }
+    if extra_assumptions:
+        assumptions.update(extra_assumptions)
+
+    return EnvironmentSpec[S](name="linux", behaviors=[leak.action, kill], assumptions=assumptions)
 
 
 # ---------------------------------------------------------------------------

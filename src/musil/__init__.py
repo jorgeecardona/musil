@@ -56,6 +56,7 @@ from musil.core import (
     symmetry_reduction_sound,
 )
 from musil.env import Assumption, EnvironmentSpec, OpenResult, check_open
+from musil.faults import Accumulator, accumulator, cohort_faults, in_lockstep
 from musil.fsm import (
     declared_states,
     multi_status_field_actions,
@@ -97,11 +98,13 @@ from musil.sim import (
     SimFailure,
     SimReport,
     Simulator,
+    shares_fate,
     simulate,
 )
 from musil.symmetry import canonical_by_permutations, canonical_by_sorting
 
 __all__ = [
+    "Accumulator",
     "Action",
     "AdversarialNode",
     "Assumption",
@@ -137,6 +140,7 @@ __all__ = [
     "StateViolation",
     "Step",
     "Verdict",
+    "accumulator",
     "acheck_refinement",
     "areplay",
     "assert_ok",
@@ -148,6 +152,7 @@ __all__ = [
     "check_liveness",
     "check_open",
     "check_refinement",
+    "cohort_faults",
     "compose",
     "coverage",
     "coverage_of",
@@ -158,6 +163,7 @@ __all__ = [
     "fixed_points",
     "format_trace",
     "generate_traces",
+    "in_lockstep",
     "invariant_from_violations",
     "metrics_of",
     "multi_status_field_actions",
@@ -167,6 +173,7 @@ __all__ = [
     "reaches",
     "replay",
     "send",
+    "shares_fate",
     "simulate",
     "solution_cardinality",
     "state_space_metrics",

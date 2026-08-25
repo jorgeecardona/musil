@@ -42,6 +42,16 @@ whether a green result covers the whole model or only the first `horizon` ticks.
 
 ::: musil.clock
 
+## Faults — `accumulator`, `cohort_faults`
+
+The two fault shapes a fixed schedule cannot state: one that **builds** (a bounded counter — an age,
+a leak, a fill — and the transition that fires when it crosses a threshold) and one that
+**correlates** (a set of actors that share a fate and go down in a single atomic step, which
+independent per-actor faults cannot reach once a model bounds concurrent failure). `in_lockstep`
+advances several counters as one step, for the case where the counter is shared time.
+
+::: musil.faults
+
 ## FSM bridge — `transition_actions`, `status_field_actions`
 
 Build a model straight from an allowed-transitions table, so it can't drift from the code.
@@ -68,7 +78,9 @@ fault-injecting network, reproducible from a seed, with invariants + refinement 
 as the oracle. Beyond `NetworkModel`'s independent per-message loss, a `FaultSchedule` of **sustained,
 heal-able** faults — network `Partition`s and node `Crash`es (with optional cold restart) — drives
 VOPR-style **liveness** testing: after the faults heal, the system must converge to its goal (a
-failure to do so is reported as `kind="liveness"`).
+failure to do so is reported as `kind="liveness"`). `shares_fate` expands one correlated failure
+into the matched per-node `Crash`es, so a shared-fate outage is named once instead of being N
+hand-matched windows that silently drift apart.
 
 ::: musil.sim
 

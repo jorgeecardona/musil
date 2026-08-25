@@ -83,6 +83,7 @@ nav:
       - Leader election: examples/leader_election.md
     - Open systems:
       - K8s scheduler: examples/k8s_scheduler.md
+      - Fleet aging (correlated failure): examples/fleet_aging.md
       - Byzantine service: examples/byzantine_service.md
       - Multi-environment composition: examples/open_system_composed.md
       - TCAS II: examples/tcas.md

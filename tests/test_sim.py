@@ -5,7 +5,18 @@ Python library; musil.refine + invariants are the oracle (wired in the next slic
 
 from __future__ import annotations
 
-from musil.sim import BaseNode, Context, Crash, FaultSchedule, NetworkModel, Partition, Simulator
+import pytest
+
+from musil.sim import (
+    BaseNode,
+    Context,
+    Crash,
+    FaultSchedule,
+    NetworkModel,
+    Partition,
+    Simulator,
+    shares_fate,
+)
 
 
 class Pinger(BaseNode):
@@ -173,3 +184,19 @@ def test_a_crashed_node_drops_inbound_then_recovers_on_restart() -> None:
     sim.run()
     assert client.acked  # a retry after b restarts gets through
     assert client.attempts >= 2  # at least one request was lost while b was down
+
+
+def test_shares_fate_expands_one_correlated_failure_into_matched_crashes() -> None:
+    # the hand-written version is N Crash objects with hand-matched windows; one mistyped start
+    # turns the correlated failure into independent ones the system survives, and nothing says so.
+    crashes = shares_fate(["a", "b", "c"], start=2, end=7, lose_state=True)
+    schedule = FaultSchedule(crashes=crashes)
+    assert {c.node for c in crashes} == {"a", "b", "c"}
+    assert {(c.start, c.end, c.lose_state) for c in crashes} == {(2, 7, True)}
+    assert all(schedule.node_down(n, 2) and schedule.node_down(n, 6) for n in "abc")
+    assert not any(schedule.node_down(n, 7) for n in "abc")  # they heal together too
+
+
+def test_shares_fate_needs_at_least_one_node() -> None:
+    with pytest.raises(ValueError, match="at least one node"):
+        shares_fate([], start=0, end=1)
