@@ -3,11 +3,11 @@
 Two transfers run concurrently: one moves a unit A->B, the other B->A. Each locks its source account,
 then its destination. The naive order deadlocks: the A->B transfer grabs A's lock while the B->A
 transfer grabs B's lock, and now each waits forever for the lock the other holds. musil reports the
-DEADLOCK with the shortest trace into it.
+deadlock with the shortest trace into it.
 
 Locking the accounts in a fixed global order (lowest id first) breaks the circular wait. musil then
 confirms two things about the fixed protocol: there is no reachable deadlock, and the conservation
-invariant -- total money is never created or destroyed -- holds in every reachable state.
+invariant (total money is never created or destroyed) holds in every reachable state.
 
 Run: python examples/bank_transfer.py
 """

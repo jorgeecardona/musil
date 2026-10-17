@@ -1,16 +1,16 @@
 # Leader election — quorum, split brain, and the split-vote livelock
 
-**What this teaches:** why a *quorum* (majority) is exactly what prevents two leaders, and why electing a leader is a *liveness* problem that fairness alone can't solve. This is the heart of Raft/Paxos, reduced to its essence.
+**What this teaches:** why a *quorum* (majority) prevents two leaders, and why electing a leader is a *liveness* problem that fairness alone can't solve. This is the core mechanism of Raft/Paxos.
 
 ## The model
 
-A cluster of nodes (default 3) must agree on one leader. The essential rule, captured directly:
+A cluster of nodes (default 3) must agree on one leader. The rules, captured directly in the model:
 
 - a node starts an election by bumping its **term** (an ever-increasing round number) and voting for itself;
-- every node grants **at most one vote per term**;
-- a candidate that collects **`threshold`** votes in its term becomes leader.
+- every node grants at most one vote per term;
+- a candidate that collects `threshold` votes in its term becomes leader.
 
-`threshold = majority` is a real quorum; `threshold = 1` is "self-appoint."
+`threshold = majority` is a quorum; `threshold = 1` is "self-appoint."
 
 ## 1. No quorum → split brain
 
@@ -24,7 +24,7 @@ SPLIT BRAIN — invariant 'one-leader-per-term' violated:
 
 ## 2. Quorum → safe
 
-Require a majority and it can't happen: each node votes once per term, so two candidates can't both reach a majority in the same term. `check` is clean — **at most one leader per term**, the core *election-safety* property. (Two leaders in *different* terms is fine: a stale, old-term leader is rejected by followers.)
+Require a majority and it can't happen: each node votes once per term, so two candidates can't both reach a majority in the same term. `check` is clean — at most one leader per term, the *election-safety* property. (Two leaders in *different* terms is fine: a stale, old-term leader is rejected by followers.)
 
 ```
 at most one leader per term: OK (681 states)
@@ -32,16 +32,16 @@ at most one leader per term: OK (681 states)
 
 ## 3. Liveness — and why it fails
 
-"A leader is *eventually* elected" is **false** in general:
+"A leader is *eventually* elected" is false in general:
 
 ```
 eventually a leader: FAILS — SPLIT-VOTE LIVELOCK: all campaign at once, no majority, repeat
 ```
 
-Every node can campaign at the same time, split the vote three ways (no one gets a majority), time out, and repeat — forever. This is the real **split-vote livelock**, and it's exactly why production Raft adds **randomized election timeouts**: they make it likely that one node campaigns alone. That's an assumption you have to *add* — pure fairness can't conjure it — and musil shows the livelock as a lasso, making the need for that assumption concrete.
+Every node can campaign at the same time, split the vote three ways (no one gets a majority), time out, and repeat forever. This is the **split-vote livelock**, and it is why production Raft adds randomized election timeouts: they make it likely that one node campaigns alone. That assumption has to be added — fairness alone does not provide it. musil shows the livelock as a lasso, which makes the need for the assumption concrete.
 
-## The lesson
+## Summary
 
-Quorum buys you **safety** (never two leaders) for free. **Liveness** is the harder half and needs more than a fair scheduler — it needs the randomization that breaks symmetric ties. Safety and liveness pull on different levers; this example makes both visible in one tiny model.
+Quorum gives you safety (never two leaders) for free. Liveness is harder and needs more than a fair scheduler: it needs the randomization that breaks symmetric ties. The example shows both properties in one model.
 
 Run it: `python examples/leader_election.py`

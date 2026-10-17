@@ -23,8 +23,8 @@ deterministic simulation testing (DST) of distributed systems. musil makes two c
    safety; the proof's trusted computing base). This is the first tool to make this layering
    directly executable.
 
-To our knowledge, musil is the **first Python library to unify explicit-state model checking,
-deterministic simulation testing, and open-system contract verification** under a single,
+To our knowledge, musil is the first Python library to unify explicit-state model checking,
+deterministic simulation testing, and open-system contract verification under a single,
 dependency-free framework with fewer than 2,000 source lines.
 
 ---
@@ -369,9 +369,9 @@ machine-readable, citable assumptions attached to each input action.
 
 ### 5.5  Control-plane verification driven by production code
 
-The preceding case studies model a system *for* verification. This one inverts that: it points musil
-at the **already-written code of a production control plane** (a multi-region PaaS) and checks the
-*real* artifacts, demonstrating the "zero-drift" claim end to end. The control plane already had a
+The preceding case studies build a model for verification. This one points musil at the
+already-written code of a production control plane (a multi-region PaaS) and checks the
+real artifacts, demonstrating the "zero-drift" claim end to end. The control plane already had a
 hand-built correctness model — guarded labeled transition systems per resource (`state.py:ALLOWED`),
 ten cross-resource invariants (`invariants.py`, I1–I10), and a reconcile loop — but verified them
 only by *sampling* (property-based fault injection), never exhaustively.
@@ -382,11 +382,11 @@ the production `ALLOWED` table (`multi_status_field_actions`); the safety proper
 the counterexample names which sub-rule and entity broke. Because the model *is* the code's data, it
 cannot drift from it. Four results illustrate the workflow:
 
-1. **A real incident, reproduced.** A 2026 outage — a wedged node left services stuck off `running`,
-   and because TLS-cert *serving* was coupled to the service being `running`, an active cert dropped
-   from the ingress route table — is reproduced as a one-step counterexample from the real transition
-   table, and the structural fix (serving depends only on cert validity, never a liveness signal) is
-   then *verified* to close it over the whole reachable space.
+1. **A real incident, reproduced.** A 2026 outage is reproduced as a one-step counterexample from
+   the real transition table: a wedged node left services stuck off `running`, and because TLS-cert
+   *serving* was coupled to the service being `running`, an active cert dropped from the ingress
+   route table. The structural fix (serving depends only on cert validity, never a liveness signal)
+   is then verified to close it over the whole reachable space.
 
 2. **A specification/code drift.** Driving the *implemented* `_i4` invariant (not a re-typed copy)
    exposed that it is weaker than its documentation: the doc requires a placed service's node be
@@ -395,19 +395,20 @@ cannot drift from it. Four results illustrate the workflow:
 
 3. **Find rough edges, then verify the fix.** For each rough edge, the *corrected* design (e.g. node
    removal atomically reschedules a placed service; stateful resources trigger recovery rather than a
-   blind reap) is re-checked and shown to hold over every reachable state — `reachable_violations`
-   enumerates the exact set of invalid cross-resource states a guard must exclude, turning "find a
-   bug" into "derive the guard specification."
+   blind reap) is re-checked and shown to hold over every reachable state. `reachable_violations`
+   enumerates the exact set of invalid cross-resource states a guard must exclude, so the check
+   yields the guard specification rather than a single bug.
 
 4. **Liveness as a response property.** The untimed form of the platform's I5 ("no resource stuck in
    a transient state") is the leads-to property `placed ~> running`, which `check_liveness(...,
-   leadsto_from=...)` shows holds only under *strong* fairness of the reconciler's stabilizing step —
-   a concrete design obligation, not a vague "the reconciler should make progress."
+   leadsto_from=...)` shows holds only under *strong* fairness of the reconciler's stabilizing
+   step — a concrete design obligation.
 
-Methodologically, this case study is also where most of musil's closed-system API was *driven into
-existence*: each capability above (`invariant_from_violations`, `multi_status_field_actions`,
-`reachable_violations`, `leadsto_from`, ordered channels) was added because faithfully modeling the
-real system demanded it — the place where the tool forced a distortion named the missing feature.
+Methodologically, this case study also drove most of musil's closed-system API: each capability
+above (`invariant_from_violations`, `multi_status_field_actions`, `reachable_violations`,
+`leadsto_from`, ordered channels) was added because faithfully modeling the real system required
+it; wherever the tool forced the model to distort the system, that distortion pointed to a
+missing feature.
 The verification models run as a regression suite, so a future edit to the production state machine
 that silently reopens one of these rough edges fails CI.
 

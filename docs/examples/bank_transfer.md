@@ -9,7 +9,7 @@ Two transfers run concurrently:
 - **t1**: moves a unit from account A to account B. Locks A first, then B.
 - **t2**: moves a unit from account B to account A. Locks B first, then A.
 
-The fatal interleaving:
+The deadlocking interleaving:
 
 ```
 t1_lock_a  → t1 holds lock A
@@ -23,7 +23,7 @@ musil reports it with the shortest path in — four steps.
 
 ## The fix: global lock order
 
-Require every transfer to lock the **lower-id account first**, regardless of the direction of the transfer. With t2 also locking A before B:
+Require every transfer to lock the lower-id account first, regardless of the direction of the transfer. With t2 also locking A before B:
 
 ```
 t1_lock_a → t1 holds A

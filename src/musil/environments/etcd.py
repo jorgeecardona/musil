@@ -6,6 +6,7 @@ write conflicts, and compaction.
 Model checking::
 
     from dataclasses import replace
+    from musil.env import check_open
     from musil.environments.etcd import cluster_faults
     env = cluster_faults(
         can_leader_change=lambda s: s.etcd_connected,

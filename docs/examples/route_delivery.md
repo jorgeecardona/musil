@@ -2,7 +2,7 @@
 
 **What this teaches:** how to close the loop between a model-checked design and real node code. `check` and `check_liveness` verify the *design*; `simulate` runs the *implementation* under a lossy, reordering network and holds it to the model via refinement. The fire-and-forget bug is caught with a reproducible seed.
 
-## The story
+## The scenario
 
 A control plane pushes a route-table version to an agent over a flaky link. The agent applies last-writer-wins. Two guarantees are required:
 

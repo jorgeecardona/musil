@@ -6,7 +6,7 @@
 
 A traffic light cycles through three colours: `red → green → yellow → red`.
 There is exactly one state field (`color`) and one action per edge in the cycle.
-The safety invariant says the colour is always one of the three known values — nothing stranger can happen.
+The safety invariant says the colour is always one of the three known values.
 
 This is the smallest model that exercises every core concept at once:
 

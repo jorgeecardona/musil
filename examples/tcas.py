@@ -4,7 +4,7 @@ Own aircraft (lower ICAO address) detects a conflict and selects a Resolution
 Advisory (RA) sense. It immediately broadcasts a Vertical Resolution Advisory
 Complement (VRC) constraint to the intruder via a UF=16 addressed Mode S
 message (BDS register 0x30, bits MB:23-26). The constraint encodes what the
-intruder must NOT do:
+intruder must not do:
 
   - Own selects CLIMB  → VRC "no-climb"   → intruder forced to DESCEND
   - Own selects DESCEND → VRC "no-descend" → intruder forced to CLIMB
@@ -67,10 +67,10 @@ VRCConstraint = Literal["none", "no-climb", "no-descend"]
 
 @dataclass(frozen=True)
 class Aircraft:
-    ra: RAState = "none"                 # current RA sense
-    vrc_received: VRCConstraint = "none" # VRC constraint received from peer (via Mode S)
-    maneuvering: bool = False            # pilot has begun the maneuver
-    atc_override: bool = False           # pilot chose ATC instruction over TCAS RA
+    ra: RAState = "none"  # current RA sense
+    vrc_received: VRCConstraint = "none"  # VRC constraint received from peer (via Mode S)
+    maneuvering: bool = False  # pilot has begun the maneuver
+    atc_override: bool = False  # pilot chose ATC instruction over TCAS RA
 
 
 @dataclass(frozen=True)
@@ -81,12 +81,13 @@ class TCASSystem:
     intruder: Aircraft = Aircraft()
     conflict_detected: bool = False
     ra_coordinated: bool = False  # both RAs are complementary and acknowledged
-    reversed: bool = False        # v7.1: at most one sense reversal per encounter
+    reversed: bool = False  # v7.1: at most one sense reversal per encounter
 
 
 # ---------------------------------------------------------------------------
 # Safety invariants
 # ---------------------------------------------------------------------------
+
 
 def _no_same_direction_maneuver(s: TCASSystem) -> bool:
     """Both aircraft must never maneuver in the same vertical direction."""
@@ -107,6 +108,7 @@ def _ra_always_complementary(s: TCASSystem) -> bool:
 # ---------------------------------------------------------------------------
 # Closed model actions: both pilots follow their RA
 # ---------------------------------------------------------------------------
+
 
 def _detect_conflict(s: TCASSystem) -> bool:
     return not s.conflict_detected
@@ -214,16 +216,16 @@ def _resolution_complete(s: TCASSystem) -> bool:
 closed_model = Model(
     init=TCASSystem(),
     actions=[
-        Action("detect-conflict",   _detect_conflict,    _after_detect),
-        Action("own:ra=climb",      _issue_own_ra_climb, _after_own_climb),
-        Action("own:ra=descend",    _issue_own_ra_descend, _after_own_descend),
-        Action("intruder:ra=forced", _issue_intruder_ra,  _after_intruder_ra),
-        Action("own:maneuver",      _own_maneuvers,      _after_own_maneuvers),
+        Action("detect-conflict", _detect_conflict, _after_detect),
+        Action("own:ra=climb", _issue_own_ra_climb, _after_own_climb),
+        Action("own:ra=descend", _issue_own_ra_descend, _after_own_descend),
+        Action("intruder:ra=forced", _issue_intruder_ra, _after_intruder_ra),
+        Action("own:maneuver", _own_maneuvers, _after_own_maneuvers),
         Action("intruder:maneuver", _intruder_maneuvers, _after_intruder_maneuvers),
     ],
     invariants={
         "no-same-direction": _no_same_direction_maneuver,
-        "ra-complementary":  _ra_always_complementary,
+        "ra-complementary": _ra_always_complementary,
     },
     terminal=_resolution_complete,
 )
@@ -232,6 +234,7 @@ closed_model = Model(
 # v7.1 reversal system action
 # (DO-185B condition: intruder has RA but hasn't maneuvered within timing window)
 # ---------------------------------------------------------------------------
+
 
 def _can_reverse(s: TCASSystem) -> bool:
     """
@@ -293,18 +296,18 @@ def _after_intruder_recoordinates(s: TCASSystem) -> TCASSystem:
 reversal_model = Model(
     init=TCASSystem(),
     actions=[
-        Action("detect-conflict",     _detect_conflict,           _after_detect),
-        Action("own:ra=climb",        _issue_own_ra_climb,        _after_own_climb),
-        Action("own:ra=descend",      _issue_own_ra_descend,      _after_own_descend),
-        Action("intruder:ra=forced",  _issue_intruder_ra,         _after_intruder_ra),
-        Action("own:ra=reversed",     _can_reverse,               _after_reverse),
-        Action("intruder:ra=recoord", _intruder_recoordinates,    _after_intruder_recoordinates),
-        Action("own:maneuver",        _own_maneuvers,             _after_own_maneuvers),
-        Action("intruder:maneuver",   _intruder_maneuvers,        _after_intruder_maneuvers),
+        Action("detect-conflict", _detect_conflict, _after_detect),
+        Action("own:ra=climb", _issue_own_ra_climb, _after_own_climb),
+        Action("own:ra=descend", _issue_own_ra_descend, _after_own_descend),
+        Action("intruder:ra=forced", _issue_intruder_ra, _after_intruder_ra),
+        Action("own:ra=reversed", _can_reverse, _after_reverse),
+        Action("intruder:ra=recoord", _intruder_recoordinates, _after_intruder_recoordinates),
+        Action("own:maneuver", _own_maneuvers, _after_own_maneuvers),
+        Action("intruder:maneuver", _intruder_maneuvers, _after_intruder_maneuvers),
     ],
     invariants={
         "no-same-direction": _no_same_direction_maneuver,
-        "ra-complementary":  _ra_always_complementary,
+        "ra-complementary": _ra_always_complementary,
     },
     terminal=_resolution_complete,
 )
@@ -348,6 +351,7 @@ ueberlingen_env: EnvironmentSpec[TCASSystem] = EnvironmentSpec(
 # ---------------------------------------------------------------------------
 # Open model — Scenario 3: ATC suppression enforcement (post-Überlingen fix)
 # ---------------------------------------------------------------------------
+
 
 def _atc_suppressed(s: TCASSystem) -> bool:
     """ATC communication is suppressed while an RA is active."""
@@ -424,6 +428,7 @@ tenerife_env: EnvironmentSpec[TCASSystem] = EnvironmentSpec(
 # ---------------------------------------------------------------------------
 # Main
 # ---------------------------------------------------------------------------
+
 
 def main() -> None:
     print("=" * 64)

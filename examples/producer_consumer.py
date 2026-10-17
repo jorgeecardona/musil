@@ -1,8 +1,8 @@
-"""Producer-consumer on a bounded buffer -- the check-then-act race, and the atomic fix.
+"""Producer-consumer on a bounded buffer: the check-then-act race, and the atomic fix.
 
 The classic concurrent queue. Producers add to a buffer of capacity ``CAP``; consumers remove. The
-naive producer is *non-atomic*: it first CHECKS that there is room, then -- as a separate step --
-COMMITS the insert. musil's interleaving sweep finds the ordering where two producers both pass the
+naive producer is non-atomic: it first checks that there is room, then commits the insert as a
+separate step. musil's interleaving sweep finds the ordering where two producers both pass the
 "there is room" check while a single slot is free, and then both commit, overflowing the buffer past
 its capacity. The shortest counterexample is printed.
 
@@ -59,7 +59,9 @@ def naive_actions() -> list[Action[Buffer]]:
             Action(
                 f"P{i}_commit",  # ...and commits without re-checking
                 lambda s, _i=i: s.producers[_i] == "ready",
-                lambda s, _i=i: replace(s, count=s.count + 1, producers=_set(s.producers, _i, "done")),
+                lambda s, _i=i: replace(
+                    s, count=s.count + 1, producers=_set(s.producers, _i, "done")
+                ),
             )
         )
     for j in range(CONSUMERS):
@@ -74,7 +76,9 @@ def naive_actions() -> list[Action[Buffer]]:
             Action(
                 f"C{j}_commit",  # ...and removes without re-checking
                 lambda s, _j=j: s.consumers[_j] == "ready",
-                lambda s, _j=j: replace(s, count=s.count - 1, consumers=_set(s.consumers, _j, "done")),
+                lambda s, _j=j: replace(
+                    s, count=s.count - 1, consumers=_set(s.consumers, _j, "done")
+                ),
             )
         )
     return actions
@@ -89,7 +93,9 @@ def atomic_actions() -> list[Action[Buffer]]:
             Action(
                 f"P{i}_put",
                 lambda s, _i=i: s.producers[_i] == "idle" and s.count < CAP,
-                lambda s, _i=i: replace(s, count=s.count + 1, producers=_set(s.producers, _i, "done")),
+                lambda s, _i=i: replace(
+                    s, count=s.count + 1, producers=_set(s.producers, _i, "done")
+                ),
             )
         )
     for j in range(CONSUMERS):
@@ -97,7 +103,9 @@ def atomic_actions() -> list[Action[Buffer]]:
             Action(
                 f"C{j}_get",
                 lambda s, _j=j: s.consumers[_j] == "idle" and s.count > 0,
-                lambda s, _j=j: replace(s, count=s.count - 1, consumers=_set(s.consumers, _j, "done")),
+                lambda s, _j=j: replace(
+                    s, count=s.count - 1, consumers=_set(s.consumers, _j, "done")
+                ),
             )
         )
     return actions
@@ -116,7 +124,9 @@ def naive_model() -> Model[Buffer]:
 
 
 def atomic_model() -> Model[Buffer]:
-    return Model(init=Buffer(), actions=atomic_actions(), invariants=_INVARIANTS, terminal=_all_done)
+    return Model(
+        init=Buffer(), actions=atomic_actions(), invariants=_INVARIANTS, terminal=_all_done
+    )
 
 
 def main() -> int:

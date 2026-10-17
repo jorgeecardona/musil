@@ -4,7 +4,7 @@
 
 ## The question: does it make progress?
 
-The FoundationDB/TigerBeetle school of simulation testing asks not just "is it safe?" but "does it converge once things settle?" A system can be perfectly safe — never serving wrong data — but permanently wedged, serving no data at all.
+The FoundationDB/TigerBeetle school of simulation testing asks "does it converge once things settle?" in addition to "is it safe?" A system can be perfectly safe (never serving wrong data) but permanently wedged, serving no data at all.
 
 Random per-message loss (`NetworkModel(loss=0.3)`) cannot express this question: an unlucky sequence of drops eventually heals by itself as retries pile up. A partition or crash is different — the system can only recover *after the fault ends*.
 
@@ -12,7 +12,7 @@ Random per-message loss (`NetworkModel(loss=0.3)`) cannot express this question:
 
 ### 1. Partition + fire-and-forget → WEDGED
 
-A `FaultSchedule(partitions=(Partition(frozenset({("s", "r")}), start=0, end=10),))` blocks all `s → r` messages for ticks 0–10. The fire-and-forget source sends once at startup. The single push is eaten by the partition. After tick 10 the link heals, but no message was ever queued for replay — the agent never converges.
+A `FaultSchedule(partitions=(Partition(frozenset({("s", "r")}), start=0, end=10),))` blocks all `s → r` messages for ticks 0–10. The fire-and-forget source sends once at startup. The single push is dropped by the partition. After tick 10 the link heals, but no message was ever queued for replay — the agent never converges.
 
 ```
 partition + fire-and-forget : WEDGED  (kind=liveness, seed=...)

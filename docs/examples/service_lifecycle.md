@@ -18,12 +18,12 @@ ALLOWED: dict[str, set[str]] = {
 }
 ```
 
-musil reads that map and generates one `Action` per legal edge. There is no separate spec file — the model *is* the table.
+musil reads that map and generates one `Action` per legal edge. There is no separate spec file — the model is generated directly from the table.
 
 ## What musil checks
 
-- **Safety:** every reachable `status` value is one of the declared states. No transition leads somewhere uncharted.
-- **Deadlock:** every state with no declared successors is marked terminal; no state is a surprise dead end.
+- **Safety:** every reachable `status` value is one of the declared states. No transition leads to an undeclared state.
+- **Deadlock:** every state with no declared successors is marked terminal; no state is an unexpected dead end.
 - **Full reachability:** the BFS visits all declared states, confirming the table has no unreachable corners.
 
 ```

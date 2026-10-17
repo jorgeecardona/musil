@@ -10,9 +10,10 @@ musil gives you two layers, in pure Python, that fit together:
    model. This is the [FoundationDB](https://apple.github.io/foundationdb/testing.html) /
    [TigerBeetle](https://tigerbeetle.com/) job: find the *implementation* bugs.
 
-It is **bug-finding, not proof.** A clean run of a bounded model and a few thousand seeds is strong
-evidence, not a theorem (that's theorem-prover territory — Isabelle/Coq/Dafny, person-years). But it
-is the same technique the most reliable distributed systems in the world are built with.
+musil finds bugs; it does not prove correctness. A clean run of a bounded model and a few thousand
+seeds is strong evidence, not a theorem — full proof requires a theorem prover (Isabelle/Coq/Dafny)
+and person-years of effort. It is, however, the same technique used to build some of the most
+reliable distributed systems in production.
 
 !!! note "What this is not"
     musil is explicit-state and bounded: it enumerates a finite model and samples real-code schedules.
@@ -101,7 +102,7 @@ assert good.ok
 
 When a seed fails, [`SimFailure`][musil.sim.SimFailure] tells you exactly which one — re-run with
 `seeds=[that_seed]` and the run replays bit-for-bit, because the whole simulation is a deterministic
-function of the seed. That is the property that makes simulation testing debuggable.
+function of the seed. This determinism is what makes simulation testing debuggable.
 
 Here is the full, runnable example in one piece — run it with `python examples/route_delivery.py`:
 
@@ -113,6 +114,6 @@ Here is the full, runnable example in one piece — run it with `python examples
 
 [`NetworkModel`][musil.sim.NetworkModel] controls the link: `loss` (drop probability), `duplicate`
 (redelivery probability), and a `min_latency`/`max_latency` spread (latency variance is what produces
-**reordering** and delay). The default is a reliable, in-order channel — faults are opt-in, so you
-turn on exactly the adversity you want to test against. Timers (`ctx.set_timer`) let nodes detect and
+reordering and delay). The default is a reliable, in-order channel; faults are opt-in, so you
+enable only the faults you want to test against. Timers (`ctx.set_timer`) let nodes detect and
 recover from loss; the seeded clock makes timeouts fire deterministically.

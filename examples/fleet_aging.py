@@ -48,8 +48,8 @@ from musil import (
     in_lockstep,
 )
 
-N = 3            # nodes in the fleet
-DEATH_AGE = 3    # ticks a node survives before the leak (or the TTL) kills it
+N = 3  # nodes in the fleet
+DEATH_AGE = 3  # ticks a node survives before the leak (or the TTL) kills it
 
 
 @dataclass(frozen=True)
@@ -79,6 +79,7 @@ def _rolling(s: Fleet) -> bool:
 def _ages() -> tuple[Accumulator[Fleet], ...]:
     """One bounded age counter per node. ``limit=DEATH_AGE`` keeps the space finite by construction:
     ages live in ``[0, DEATH_AGE]``, so the whole model is at most ``4**3 * 2**3`` states."""
+
     def get(i: int) -> Callable[[Fleet], int]:
         return lambda s: s.age[i]
 
@@ -105,10 +106,13 @@ def _restart(i: int) -> Callable[[Fleet], Fleet]:
     return lambda s: replace(s, age=_with(s.age, i, 0), dead=s.dead - {i})
 
 
-def _fleet_model(*, initial_ages: tuple[int, ...]) -> tuple[Model[Fleet], tuple[Accumulator[Fleet], ...]]:
+def _fleet_model(
+    *, initial_ages: tuple[int, ...]
+) -> tuple[Model[Fleet], tuple[Accumulator[Fleet], ...]]:
     """The system: nodes age in lockstep, a dead node is replaced. The deaths live in the
     environment (below), because the leak is the platform's behaviour, not the system's."""
     ages = _ages()
+
     def is_dead(i: int) -> Callable[[Fleet], bool]:
         return lambda s: i in s.dead
 
@@ -151,6 +155,7 @@ def _leak_env(ages: tuple[Accumulator[Fleet], ...], *, correlated: bool) -> Envi
     node's own age and on the one-at-a-time budget. ``correlated=True`` adds the cohort fault: one
     transition, every member of the cohort, gated on *all* of them having aged past the threshold.
     """
+
     def whole(s: Fleet) -> bool:
         """The disruption budget: no node dies while another is already down."""
         return not s.dead

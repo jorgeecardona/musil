@@ -1,12 +1,12 @@
 """Open-system model checking: a distributed service against K8s-like platform faults.
 
-A *closed* system has no external components — the model controls everything. This example shows
-the *open* system problem: a distributed service running inside a Kubernetes cluster where the
+A closed system has no external components; the model controls everything. This example shows
+the open system problem: a distributed service running inside a Kubernetes cluster where the
 platform can evict pods or restrict network access at any moment.
 
 ``check`` on the closed model always passes (the service is correct in isolation). ``check_open``
 adds a K8s ``EnvironmentSpec`` whose behaviors model platform faults. Without resilience, a pod
-eviction moves the service to an "unresponsive" state — a silent violation of the availability
+eviction moves the service to an "unresponsive" state, a silent violation of the availability
 invariant. With resilience (the service restarts and re-registers), the same faults are survivable.
 
   python examples/k8s_scheduler.py
@@ -23,7 +23,7 @@ from musil import Action, Assumption, EnvironmentSpec, Model, check, check_open
 class ServiceState:
     """State of a distributed service."""
 
-    status: str          # "starting", "healthy", "degraded", "unresponsive"
+    status: str  # "starting", "healthy", "degraded", "unresponsive"
     restarts: int = 0
     max_restarts: int = 3
 
@@ -32,6 +32,7 @@ def _service_model() -> Model[ServiceState]:
     """Service lifecycle: start → healthy → (degraded → healthy) loop.
     The system model is the same in both cases; resilience lives in the EnvironmentSpec.
     """
+
     def do_start(s: ServiceState) -> ServiceState:
         return replace(s, status="healthy")
 
@@ -63,14 +64,14 @@ def _service_model() -> Model[ServiceState]:
     return Model(
         init=ServiceState("starting"),
         actions=[
-            Action("start",   can_start,   do_start),
+            Action("start", can_start, do_start),
             Action("degrade", can_degrade, do_degrade),
             Action("recover", can_recover, do_recover),
         ],
         invariants={
-            "valid-status":          valid_status,
-            "always-responsive":     availability_invariant,  # the key safety property
-            "restarts-bounded":      restarts_bounded,
+            "valid-status": valid_status,
+            "always-responsive": availability_invariant,  # the key safety property
+            "restarts-bounded": restarts_bounded,
         },
     )
 
@@ -85,10 +86,12 @@ def _k8s_env(resilient: bool) -> EnvironmentSpec[ServiceState]:
     and re-enters "starting" — the service recovers. Fails only if restarts are exhausted.
     """
     if resilient:
+
         def evict(s: ServiceState) -> ServiceState:
             # Resilient: pod eviction triggers a restart (re-enters starting lifecycle).
             return replace(s, status="starting", restarts=s.restarts + 1)
     else:
+
         def evict(s: ServiceState) -> ServiceState:
             # Fragile: pod eviction silently kills the service → unresponsive (violates availability).
             return replace(s, status="unresponsive")

@@ -1,14 +1,14 @@
-"""Readers-writers -- mutual exclusion holds, but a naive policy starves the writer.
+"""Readers-writers: mutual exclusion holds, but a naive policy starves the writer.
 
-Many readers may hold the lock at once, or a single writer exclusively -- never both. The SAFETY
+Many readers may hold the lock at once, or a single writer exclusively, never both. The safety
 property (no reader reads while a writer writes; at most one writer) holds across every interleaving,
-and musil proves it for both policies below. The subtler, temporal question is LIVENESS: will a
+and musil proves it for both policies below. The subtler, temporal question is liveness: will a
 waiting writer ever get to write?
 
-Under a reader-preference policy (a reader may enter whenever no writer is *writing*), readers can
+Under a reader-preference policy (a reader may enter whenever no writer is writing), readers can
 keep handing the lock among themselves forever, so the lock count never drops to zero and a waiting
 writer is starved. musil finds that fair cycle. A writer-preference policy (once a writer is waiting,
-no NEW reader may enter) drains the readers and lets the writer in -- musil shows it always
+no new reader may enter) drains the readers and lets the writer in; musil shows it always
 eventually writes.
 
 Run: python examples/readers_writers.py
@@ -36,9 +36,11 @@ def _model(*, writer_pref: bool) -> Model[Lock]:
             "start_read",
             # reader-preference lets a reader in regardless of a waiting writer; writer-preference
             # blocks NEW readers once a writer is waiting (that is the whole difference).
-            lambda s: not s.writing
-            and s.readers < READERS
-            and (not s.writer_waiting if writer_pref else True),
+            lambda s: (
+                not s.writing
+                and s.readers < READERS
+                and (not s.writer_waiting if writer_pref else True)
+            ),
             lambda s: replace(s, readers=s.readers + 1),
         ),
         Action("stop_read", lambda s: s.readers > 0, lambda s: replace(s, readers=s.readers - 1)),
@@ -72,10 +74,16 @@ def main() -> int:
     print("  writer-preference:", check(_model(writer_pref=True)))
 
     print("\n=== liveness (does a waiting writer ever write?) ===")
-    rp = check_liveness(_model(writer_pref=False), goal=lambda s: s.writing, goal_name="writer writes", fair=_FAIR)
-    wp = check_liveness(_model(writer_pref=True), goal=lambda s: s.writing, goal_name="writer writes", fair=_FAIR)
+    rp = check_liveness(
+        _model(writer_pref=False), goal=lambda s: s.writing, goal_name="writer writes", fair=_FAIR
+    )
+    wp = check_liveness(
+        _model(writer_pref=True), goal=lambda s: s.writing, goal_name="writer writes", fair=_FAIR
+    )
     print(f"  reader-preference: {'OK' if rp.ok else 'WRITER CAN STARVE (fair cycle found)'}")
-    print(f"  writer-preference: {'OK -- writer always eventually writes' if wp.ok else 'STILL STARVES'}")
+    print(
+        f"  writer-preference: {'OK -- writer always eventually writes' if wp.ok else 'STILL STARVES'}"
+    )
     return 0
 
 

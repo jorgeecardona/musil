@@ -225,12 +225,19 @@ def check[S: Hashable](
             # falsy (False/None/"") is a violation, truthy holds.
             if isinstance(verdict, str):
                 return Result(
-                    ok=False, states_explored=len(seen), kind="invariant", invariant=name,
-                    reason=verdict or None, trace=_trace_to(parent, state),
+                    ok=False,
+                    states_explored=len(seen),
+                    kind="invariant",
+                    invariant=name,
+                    reason=verdict or None,
+                    trace=_trace_to(parent, state),
                 )
             if not verdict:
                 return Result(
-                    ok=False, states_explored=len(seen), kind="invariant", invariant=name,
+                    ok=False,
+                    states_explored=len(seen),
+                    kind="invariant",
+                    invariant=name,
                     trace=_trace_to(parent, state),
                 )
 
@@ -434,23 +441,36 @@ def symmetry_reduction_sound[S: Hashable](
     soundness gate that should pass before ``check(..., canonicalize=...)`` is trusted on larger
     instances.
 
-    It explores the model fully and reduced and confirms two things agree:
+    It explores the model fully and reduced and confirms three things:
+    (0) ``canonicalize`` is IDEMPOTENT on every reachable state (``canon(canon(s)) == canon(s)``) —
+        it picks a representative per class rather than per state; and
     (1) the reduced run visited exactly the canonical quotient of the full reachable set
         (``{canonicalize(s) for s in full} == set(reduced)``) — reachability coverage; and
     (2) the SAME set of invariants is violable in both runs — which additionally certifies that every
         invariant is constant across each symmetry class (a state and its representative agree).
 
-    Both matter: (1) alone passes for a lossy projection that merges non-equivalent states, but (2)
+    All three matter. (1) alone passes for a lossy projection that merges non-equivalent states, but (2)
     then catches it because an invariant violated on a dropped state is no longer violated on its
-    (information-losing) representative. Because the full run is the trusted reference, any unsound
-    ``canonicalize`` — not a real symmetry, or a real symmetry against a non-class-constant invariant —
-    makes one of these disagree and returns False. (Deadlock-freedom under reduction is NOT covered;
-    validate that separately.) Returns False if either run truncated at ``max_states`` (inconclusive)."""
+    (information-losing) representative. (0) is the one that fails EARLY: a canonicalizer whose ordering
+    depends on the object rather than the value — ``repr`` over a ``frozenset`` field is the live
+    example, see ``stable_key`` — gives one class several representatives, and (1) then catches it only
+    once the extra representatives happen to change what is reachable. Measured on the ballots model of
+    ``examples/leader_election.py``: at N=3, MAX_TERM=2 six states were non-idempotent and (1) still
+    agreed; one instance up, 48 of 1870 classes went missing. Checking (0) reports the defect at the
+    small instance, which is where the docstrings tell you to validate.
+
+    Because the full run is the trusted reference, any unsound ``canonicalize`` — not a real symmetry,
+    or a real symmetry against a non-class-constant invariant — makes one of these disagree and returns
+    False. (Deadlock-freedom under reduction is NOT covered; validate that separately.) Returns False if
+    either run truncated at ``max_states`` (inconclusive)."""
     full = explore(model, max_states=max_states)
     reduced = explore(model, max_states=max_states, canonicalize=canonicalize)
     if full.truncated or reduced.truncated:
         return False
-    coverage = {canonicalize(s) for s in full.states} == set(reduced.states)
+    canonical = {s: canonicalize(s) for s in full.states}
+    if any(canonicalize(c) != c for c in set(canonical.values())):
+        return False
+    coverage = set(canonical.values()) == set(reduced.states)
     full_violated = {v.invariant for v in reachable_violations(model, max_states=max_states)}
     reduced_violated = {
         v.invariant

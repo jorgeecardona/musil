@@ -1,8 +1,8 @@
 """Peterson's algorithm — the classic mutual-exclusion proof, by exhaustive interleaving.
 
 Two processes contend for a critical section using flags + a turn variable. musil explores every
-interleaving and verifies the invariant "the two are never in the critical section at once" — and
-that the protocol can't deadlock. This is the textbook model-checking example.
+interleaving and verifies the invariant "the two are never in the critical section at once", and
+that the protocol can't deadlock. This is the standard model-checking example.
 
 Run: python examples/mutex.py
 """

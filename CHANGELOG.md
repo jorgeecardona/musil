@@ -4,6 +4,18 @@ All notable changes to musil are documented here. Versioning is [SemVer](https:/
 
 ## [Unreleased]
 
+### Decided — pytest integration stays `assert_ok`, not a plugin (gitlab #42)
+
+- `assert_ok(check(model))` remains the only integration. musil will **not** ship a `pytest11`
+  plugin: zero runtime dependencies and runner-agnosticism are the whole pitch, and a plugin would
+  be the first thing in the package coupled to one test runner while only wrapping `assert_ok`.
+- The one report a plugin might add — states explored and whether the sweep was truncated — is
+  already on `Result` (`states_explored`, `truncated`) and rendered by `assert_ok`'s message. The
+  loud-warning-on-truncation need, if wanted, is a documented optional `conftest.py` snippet (see
+  README → *In your test suite*), not a shipped dependency.
+- Invariant this preserves: `pip install musil` installs zero third-party packages and
+  `python -c "import musil"` works with no test framework present.
+
 ### Added — `musil.faults`: a fault that BUILDS, and a fault that CORRELATES
 
 - Closes two gaps that a fixed-schedule fault layer cannot state. Both surfaced from a real incident
@@ -39,6 +51,28 @@ All notable changes to musil are documented here. Versioning is [SemVer](https:/
   fleet with the cohort fault (**violated in four steps**), and a jittered fleet where the fault is
   reported by `coverage` as never enabled, which is the difference between "the design prevents it"
   and "nobody injected it".
+
+### Fixed — symmetry reduction dropped reachable states when the state held a `frozenset`
+
+- `canonical_by_permutations` defaulted to `order=repr` and `canonical_by_sorting` sorted slices with
+  a bare `<`. Neither orders a **value**: `repr` of a `frozenset` renders it in the set object's
+  iteration order, which follows how the set was built, so two *equal* states print differently; and
+  `<` on sets is subset, a **partial** order, which a stable sort leaves in arrival order. Either way
+  `canonicalize` stops being idempotent, one symmetry class gets several representatives, and the
+  reduced sweep **misses reachable states** — the silent-wrong-answer failure the module exists to
+  prevent.
+- Measured on a leader-election model with ballots in a `frozenset` (the shape
+  `examples/leader_election.py` uses): at N=3, MAX_TERM=3 the reduced run visited **1822 of the 1870**
+  classes; at N=4, MAX_TERM=1 it visited 18 of 19.
+- Both defaults are now `stable_key`, a new exported ordering that is a function of the value: sets
+  and mappings by their sorted contents, sequences and dataclass fields elementwise, `repr` only as
+  the leaf fallback. Pass your own `order`/`key` only if it orders values.
+- `symmetry_reduction_sound` now also checks that `canonicalize` is **idempotent** on every reachable
+  state. This is what makes the gate fail on the *small* instance: at N=3, MAX_TERM=2 the old default
+  already gave six states two representatives while coverage still agreed, so "validate small, then
+  scale" — the workflow the docstrings prescribe — passed and the larger instance was wrong.
+- Found while measuring the memory ceiling of `check` on a scaled `leader_election`; the model would
+  not pass its own soundness gate, and the gate was right.
 
 ### Added — `coverage`: a green `check` does not say your behaviour was ever explored
 

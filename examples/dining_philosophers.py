@@ -1,10 +1,10 @@
 """Dining philosophers -- the classic deadlock, found and then fixed.
 
-N philosophers sit around a table with one fork between each pair; a philosopher needs BOTH adjacent
-forks to eat. The naive protocol -- pick up your left fork, then your right -- has a fatal
+N philosophers sit around a table with one fork between each pair; a philosopher needs both adjacent
+forks to eat. The naive protocol (pick up your left fork, then your right) has a deadlocking
 interleaving: if everyone grabs their left fork at once, everyone then waits forever for a right fork
-their neighbour is holding. No invariant is violated; the system simply wedges. musil reports it as a
-DEADLOCK (a non-terminal state with no enabled action) and prints the shortest path into it.
+their neighbour is holding. No invariant is violated; the system wedges. musil reports it as a
+deadlock (a non-terminal state with no enabled action) and prints the shortest path into it.
 
 The fix is the resource-hierarchy rule: always pick up the lower-numbered fork first. That breaks the
 circular wait, and musil confirms the fixed protocol has no reachable deadlock.

@@ -1,36 +1,36 @@
 # A textbook of concurrency and distributed systems
 
-The examples in musil are not a grab-bag. Concurrency and distributed systems have a *canon* — a
-fixed set of classic problems, and almost every one is bounded, state-machine-shaped, and driven by
-**ordering or failure** rather than by input. That is exactly musil's diet. So `examples/` is an
-**executable textbook**: each chapter is a classic problem modelled as states + guarded transitions +
-invariants, where musil *finds* the classic bug and *verifies* the classic fix.
+Concurrency and distributed systems have a *canon*: a fixed set of well-known problems, almost
+every one bounded, state-machine-shaped, and driven by ordering or failure rather than by input —
+the kind of problem musil handles well. `examples/` is an
+**executable textbook**: each chapter is one of these problems modelled as states + guarded transitions +
+invariants, where musil finds the known bug and verifies the known fix.
 
-Each chapter does double duty — it is documentation (read it to learn the problem) and a test of
-musil itself (each classic exercises a different feature: deadlock, fairness, channels, composition,
+Each chapter is both documentation (read it to learn the problem) and a test of
+musil itself (each one exercises a different feature: deadlock, fairness, channels, composition,
 crash-recovery). Every completed chapter has its own page with a full walkthrough and the embedded
 source; run any example directly with `python examples/<name>.py`.
 
 ## When musil is the right tool
 
-A model checker earns its keep when correctness depends on *what happened and in what order*, not on
-*what the input was*. The dividing line:
+A model checker is useful when correctness depends on what happened and in what order rather than
+on what the input was. The rule of thumb:
 
-> **Is the bug a function of the input, or a function of history and ordering?**
+> Decide whether the bug is a function of the input or a function of history and ordering.
 > Input / pure logic → a decision procedure (SAT / SMT / BDD).
 > History / ordering / concurrency / failure → a model checker.
 
-A stateless rule table ("does this packet match?") is the first kind — the wrong tool, because the
-question is quantified over *inputs*, not over reachable states. A protocol that can race, reorder,
-drop, partition, or wedge is the second kind — musil's home.
+A stateless rule table ("does this packet match?") is the first kind: the question is quantified
+over inputs, not over reachable states, so a model checker is the wrong tool. A protocol that can
+race, reorder, drop, partition, or wedge is the second kind, which is what musil is for.
 
 ## How a chapter is built
 
-Every chapter follows the same four beats:
+Every chapter follows the same four steps:
 
 1. **Design** — describe the protocol as a small state machine: a frozen dataclass plus guarded actions.
 2. **Model the error** — inject the fault (a race via interleaving, or loss / crash / partition).
-   musil returns the *shortest* counterexample: the exact sequence that breaks the invariant.
+   musil returns the shortest counterexample: the sequence of steps that breaks the invariant.
 3. **Prevent** — change the design until the invariant holds across every reachable state.
 4. **Guard** — keep the model (and, for real code, `simulate` / `check_refinement`) as a permanent regression test.
 
@@ -79,7 +79,7 @@ Nodes that communicate over a network. Correctness depends on message ordering, 
 
 ## Open systems
 
-Real systems interact with external actors — platforms, clouds, humans — that can behave
+Real systems interact with external actors (platforms, clouds, humans) that can behave
 adversarially. `check_open` and `EnvironmentSpec` extend the BFS to include those behaviors.
 
 | Example | Bug / lesson | musil feature |
@@ -133,9 +133,9 @@ The chapters still to write — each forces a musil feature the examples above d
 
 ## The payoff
 
-The canon is also the feature-coverage matrix. Each classic forces a different part of musil into
-existence and hardens it: dining philosophers and bank transfer drive **deadlock**; readers–writers
-and leader election drive **fairness / liveness**; two-phase commit and broadcast drive
-**channels**; Paxos and replication drive **composition**; durability and primary–backup drive
-**crash-recovery**; split-brain and the failure detector drive **partition**. So "implement the
-textbook" writes the documentation *and* exhaustively exercises the tool — the same keystrokes.
+The canon is also the feature-coverage matrix. Each problem forces a different part of musil into
+existence and hardens it: dining philosophers and bank transfer drive deadlock; readers–writers
+and leader election drive fairness / liveness; two-phase commit and broadcast drive
+channels; Paxos and replication drive composition; durability and primary–backup drive
+crash-recovery; split-brain and the failure detector drive partition. Implementing the
+textbook therefore writes the documentation and exhaustively exercises the tool at the same time.

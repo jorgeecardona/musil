@@ -6,9 +6,9 @@
 
 A **closed model** is self-contained — every state transition is under the model's control. In isolation, the service is correct by construction: it starts, runs, degrades, and recovers.
 
-An **open model** admits external actors. A Kubernetes cluster can evict a running pod at any moment — after a node goes unhealthy, during a rolling update, or simply because resource pressure triggers the eviction controller. The service does not control when this happens.
+An **open model** admits external actors. A Kubernetes cluster can evict a running pod at any moment — after a node goes unhealthy, during a rolling update, or because resource pressure triggers the eviction controller. The service does not control when this happens.
 
-`check_open(model, k8s_env)` merges the environment's `behaviors` (the eviction action) into the BFS. Every possible eviction timing is explored — including mid-startup, mid-recovery, and the very first tick.
+`check_open(model, k8s_env)` merges the environment's `behaviors` (the eviction action) into the BFS. Every possible eviction timing is explored — including mid-startup, mid-recovery, and the first tick.
 
 ## Two versions of the environment
 
@@ -39,7 +39,7 @@ Even the resilient service has assumptions it can't verify internally:
              Eviction rate is bounded so max_restarts is not exceeded in practice
 ```
 
-These surface as `unverified_assumptions` in the `OpenResult`. They are now explicit proof obligations — not silent hypotheses buried in documentation.
+These surface as `unverified_assumptions` in the `OpenResult`. They become explicit proof obligations rather than silent hypotheses buried in documentation.
 
 ## Source
 

@@ -1,7 +1,7 @@
 """The zero-drift bridge: build a model straight from an allowed-transitions table.
 
-Point musil at the very ``ALLOWED[entity]`` map your code already enforces and the model *is* the
-code's table, so it can never drift -- there is no separate spec file to keep in sync. Here a small
+Point musil at the ``ALLOWED[entity]`` map your code already enforces and the model is the
+code's table, so it can never drift: there is no separate spec file to keep in sync. Here a small
 service lifecycle stands in for that table. musil checks that every declared state is reachable with
 no deadlock (sinks are declared terminal).
 

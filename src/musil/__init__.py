@@ -25,6 +25,9 @@ concurrent actors) for the first invariant violation or deadlock, with the short
     assert check(model).ok
 """
 
+from importlib.metadata import PackageNotFoundError
+from importlib.metadata import version as _version
+
 from musil.channels import channel_actions, fifo_channel_actions, fifo_send, send
 from musil.clock import BoundedClock, bounded_clock
 from musil.compose import Composite, compose
@@ -101,7 +104,12 @@ from musil.sim import (
     shares_fate,
     simulate,
 )
-from musil.symmetry import canonical_by_permutations, canonical_by_sorting
+from musil.symmetry import canonical_by_permutations, canonical_by_sorting, stable_key
+
+try:
+    __version__ = _version("musil")
+except PackageNotFoundError:  # running from a source tree without an installed dist
+    __version__ = "0.0.0+unknown"
 
 __all__ = [
     "Accumulator",
@@ -140,6 +148,7 @@ __all__ = [
     "StateViolation",
     "Step",
     "Verdict",
+    "__version__",
     "accumulator",
     "acheck_refinement",
     "areplay",
@@ -176,6 +185,7 @@ __all__ = [
     "shares_fate",
     "simulate",
     "solution_cardinality",
+    "stable_key",
     "state_space_metrics",
     "status_field_actions",
     "symmetry_reduction_sound",

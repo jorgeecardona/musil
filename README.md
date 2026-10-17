@@ -233,6 +233,37 @@ break the protocol rather than merely crash), `AdversarialNode` injects wrong an
 See [Verifying a distributed system](https://musil-d34e71.gitlab.io/verifying-distributed-systems/)
 and the runnable [`examples/route_delivery.py`](https://gitlab.com/jorgeecardona/musil/-/blob/main/examples/route_delivery.py).
 
+## In your test suite
+
+The one integration point is `assert_ok(check(model))`. On a violation it raises `AssertionError`
+with the *rendered* counterexample (`Init: … → action: …`), not the elided `Model` repr a bare
+`assert check(model)` prints. It needs no test framework — it is a plain `AssertionError`, so
+pytest, `unittest`, and bare `assert` all get it.
+
+**musil deliberately does not ship a pytest plugin.** The package has zero runtime dependencies and
+stays runner-agnostic (that is the pitch above — the model lives in your suite with *no new
+tooling*); a `pytest11` plugin would be the first thing in it coupled to one runner, and it would
+only wrap `assert_ok(check(model))`. The one report a plugin might add — states explored, and
+whether the sweep was truncated — is already on the result (`Result.states_explored`,
+`Result.truncated`) and printed by `assert_ok`'s message. If you want a *loud* warning when a run
+was capped before the space was exhausted (so a non-exhaustive pass can't go green silently), that
+is four lines in your own `conftest.py`, not a shipped dependency:
+
+```python
+# conftest.py — optional: warn when a musil sweep was truncated (not a full proof)
+import warnings
+from musil import Result, assert_ok
+
+def assert_ok_checked(result, message=None):
+    if isinstance(result, Result) and result.truncated:
+        warnings.warn(
+            f"musil: TRUNCATED at the max_states cap after {result.states_explored} states "
+            "— this pass is not a proof over the full space",
+            stacklevel=2,
+        )
+    assert_ok(result, message)
+```
+
 ## How it compares
 
 | | what it is | spec language | runs the real code? | liveness |

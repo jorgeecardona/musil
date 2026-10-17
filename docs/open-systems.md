@@ -1,9 +1,9 @@
 # Open systems
 
-musil's `check()` assumes a **closed system**: every action in the model is yours — the state
-machine controls its own fate. Real distributed software lives in an open world: Kubernetes can
+musil's `check()` assumes a **closed system**: every action in the model is under the system's
+own control. Real distributed software runs in an open environment: Kubernetes can
 evict your pod mid-request, AWS S3 can return a 503, a Byzantine peer can send wrong data.
-`check_open()` brings those adversaries into the proof.
+`check_open()` adds those adversaries to the model being checked.
 
 ## Closed vs. open
 
@@ -14,10 +14,10 @@ evict your pod mid-request, AWS S3 can return a 503, a Byzantine peer can send w
 | Guarantee | Holds for all traces of the model | Holds given stated assumptions |
 | API | `check(model)` | `check_open(system, *envs)` |
 
-The key shift: instead of pretending the environment is cooperative (or ignoring it), you write
+The difference: instead of ignoring the environment or assuming it cooperates, you write
 down what the environment *can* do and what you *assume* it won't do. The BFS explores every
-adversarial move. The residual obligations — the assumptions you couldn't prove — surface in the
-result rather than hiding in comments.
+adversarial move. The residual obligations (the assumptions you couldn't prove) appear in the
+result instead of being left in comments.
 
 ## The `EnvironmentSpec` contract
 
@@ -50,8 +50,8 @@ An `EnvironmentSpec` has three parts:
 
 **`behaviors`** — the adversarial actions the environment can take. Each is a plain `Action[S]`,
 so the guard decides *when* the environment may act and the transition decides *what it does*.
-The BFS treats these exactly like system actions — it tries every enabled behavior at every
-reachable state, so the analysis is adversarial, not optimistic.
+The BFS treats these exactly like system actions: it tries every enabled behavior at every
+reachable state, so the analysis is adversarial.
 
 **`guarantees`** — invariants the environment commits to. `check_open` folds these into the
 composed model's invariants, qualified as `"<env.name>:<key>"`. If a guarantee is violated, the
@@ -64,7 +64,7 @@ result names the broken commitment (e.g., `"k8s:restarts-non-negative"`).
 
 Both `"unverified"` and `"axiom"` assumptions appear in `OpenResult.unverified_assumptions`.
 This follows seL4's two-layer assurance model (Klein et al., SOSP 2009): formal guarantees hold
-*given* the stated assumptions, and the assumptions are first-class, not footnotes.
+*given* the stated assumptions, and the assumptions are tracked as first-class values.
 
 ## Running `check_open`
 

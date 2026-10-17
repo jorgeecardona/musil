@@ -1,18 +1,18 @@
-"""Verify a distributed protocol end to end, in pure Python -- design AND implementation.
+"""Verify a distributed protocol end to end, in pure Python: design and implementation.
 
 The story: a control plane pushes a route-table version to an agent over a flaky link; the agent
 applies last-writer-wins. We want two guarantees:
 
-  * SAFETY  -- the agent never serves a version the control plane never intended.
-  * LIVENESS -- the agent always eventually catches up to the latest version (convergence).
+  * SAFETY: the agent never serves a version the control plane never intended.
+  * LIVENESS: the agent always eventually catches up to the latest version (convergence).
 
 Two layers, one tool:
 
-  1. DESIGN (model check) -- `musil.check` / `check_liveness` exhaustively verify the *design* (a
+  1. DESIGN (model check): `musil.check` / `check_liveness` exhaustively verify the design (a
      small state machine) for safety and convergence-under-fairness.
 
-  2. IMPLEMENTATION (deterministic simulation) -- `musil.simulate` runs the *real* node code under a
-     lossy, reordering network across many seeds, holding it to the SAME model (refinement) and to
+  2. IMPLEMENTATION (deterministic simulation): `musil.simulate` runs the real node code under a
+     lossy, reordering network across many seeds, holding it to the same model (refinement) and to
      the convergence goal. The buggy fire-and-forget push is caught with a reproducible seed; the
      per-tick re-push converges for every seed.
 
@@ -52,7 +52,9 @@ def build_model() -> Model[Spec]:
         init=Spec(desired=1, applied=0),
         actions=[
             # the network delivers the pushed version; the agent applies it (last-writer-wins)
-            Action("deliver", lambda s: s.applied < s.desired, lambda s: Spec(s.desired, s.desired)),
+            Action(
+                "deliver", lambda s: s.applied < s.desired, lambda s: Spec(s.desired, s.desired)
+            ),
         ],
         invariants={"no-stale-or-invented": lambda s: s.applied <= s.desired},
         terminal=lambda s: s.applied == s.desired,

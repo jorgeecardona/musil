@@ -1,13 +1,13 @@
 # Vote tallying — the integrity a checker can prove, and the secrecy it can't
 
-**What this teaches:** where model checking helps with "secure voting" and where it fundamentally doesn't. The line is sharp and worth knowing before you reach for the wrong tool.
+**What this teaches:** where model checking helps with "secure voting" and where it fundamentally doesn't. The boundary is worth knowing before choosing a tool.
 
 ## Two kinds of property
 
-"Secure voting" bundles two very different things:
+"Secure voting" bundles two different things:
 
-- **Integrity** — every eligible voter votes at most once, every cast ballot is counted exactly once, the announced tally equals the ballots cast. This is a *state machine*, and a careless concurrent tally can drop or double-count a vote. **musil checks this.**
-- **Secrecy** — no one can tell how you voted; no one can coerce you. This is about what an *observer can infer*, which needs cryptography, not state enumeration. **musil cannot check this** — it has no notion of secrecy, and the example says so plainly rather than pretending otherwise.
+- **Integrity** — every eligible voter votes at most once, every cast ballot is counted exactly once, the announced tally equals the ballots cast. This is a *state machine*, and a careless concurrent tally can drop or double-count a vote. musil checks this.
+- **Secrecy** — no one can tell how you voted; no one can coerce you. This is about what an *observer can infer*, which needs cryptography, not state enumeration. musil cannot check this — it has no notion of secrecy, and the example states that limitation explicitly.
 
 ## 1. A racy tally loses a vote
 
@@ -29,8 +29,8 @@ Count each ballot in one indivisible step and the invariants hold over the whole
 eligible-only, tally matches, no overcount: OK (27 states)
 ```
 
-## The lesson
+## Summary
 
-The countable parts of election integrity — at-most-once, exactly-once, tally-equals-ballots — are a clean model-checking target, and the bug (a dropped vote under concurrent counting) is the same lost-update race that bites shared counters everywhere. But ballot secrecy is a different universe of property; reaching for a model checker there is a category error. Knowing which half you're in is the real takeaway.
+The countable parts of election integrity (at-most-once, exactly-once, tally-equals-ballots) are a clean model-checking target, and the bug — a dropped vote under concurrent counting — is the same lost-update race that affects shared counters everywhere. Ballot secrecy is a different kind of property; reaching for a model checker there is a category error. Knowing which kind of property you are dealing with tells you whether a model checker applies.
 
 Run it: `python examples/voting_tally.py`

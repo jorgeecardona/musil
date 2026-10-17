@@ -25,12 +25,12 @@ P2 holds fork 2, waiting for fork 0
 ```
 
 Everyone is waiting for a fork held by their neighbour. No one can proceed.
-No invariant is violated; the system simply wedges.
+No invariant is violated; the system wedges.
 musil detects this as a **deadlock** (a non-terminal state with no enabled action) and prints the shortest path into it.
 
 ## The fix: resource hierarchy
 
-Break the circular wait by requiring every philosopher to pick up the **lower-numbered fork first**. With this ordering, at least one philosopher always holds both forks in the correct order and can eat.
+Break the circular wait by requiring every philosopher to pick up the lower-numbered fork first. With this ordering, at least one philosopher always holds both forks in the correct order and can eat.
 
 ```python
 first, second = (min(left, right), max(left, right)) if ordered else (left, right)

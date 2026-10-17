@@ -1,17 +1,17 @@
 """Deterministic simulation testing with Byzantine fault injection.
 
-A Byzantine node doesn't just fail silently — it actively sends wrong answers (Castro & Liskov,
+A Byzantine node does not fail silently; it sends wrong answers (Castro & Liskov,
 OSDI 1999). This example uses ``AdversarialNode`` and ``NetworkModel(mutate=...)`` to inject two
 kinds of Byzantine behavior:
 
-1. **Wrong-answer injection** (``AdversarialNode``): an external service that sometimes responds
+1. Wrong-answer injection (``AdversarialNode``): an external service that sometimes responds
    with an incorrect value. Without response validation the client accepts it; with validation it
    detects and rejects bad answers.
 
-2. **Payload mutation** (``NetworkModel.mutate``): the network corrupts messages in transit.
+2. Payload mutation (``NetworkModel.mutate``): the network corrupts messages in transit.
    The receiving node either crashes on unexpected types or handles corruption gracefully.
 
-Both failure modes are seeded and deterministic — a found bug replays exactly from its seed.
+Both failure modes are seeded and deterministic: a found bug replays from its seed.
 
   python examples/byzantine_service.py
 """
@@ -33,6 +33,7 @@ _BAD_VALUE = -1
 # ---------------------------------------------------------------------------
 # Client node
 # ---------------------------------------------------------------------------
+
 
 class Client(BaseNode):
     """Asks an external service for a value; validates the response."""
@@ -65,8 +66,10 @@ def _snapshot(nodes: Mapping[str, Node]) -> dict[str, object]:
 # Scenario 1: AdversarialNode — wrong-answer injection
 # ---------------------------------------------------------------------------
 
+
 def _byzantine_service() -> AdversarialNode:
     """External service: sometimes returns a wrong answer instead of _EXPECTED_VALUE."""
+
     def always_wrong(src: str, payload: object) -> bool:
         return payload == "query"
 
@@ -111,6 +114,7 @@ def run_wrong_answer_scenario() -> None:
 # ---------------------------------------------------------------------------
 # Scenario 2: NetworkModel.mutate — wire-level payload corruption
 # ---------------------------------------------------------------------------
+
 
 class StrictClient(BaseNode):
     """Sends a query; crashes if it receives anything that's not a plain int."""
@@ -183,6 +187,7 @@ def run_payload_corruption_scenario() -> None:
 # ---------------------------------------------------------------------------
 # Main
 # ---------------------------------------------------------------------------
+
 
 def main() -> int:
     print("Byzantine fault injection — AdversarialNode and NetworkModel.mutate\n")

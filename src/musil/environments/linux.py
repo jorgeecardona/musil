@@ -6,6 +6,7 @@ OOM kills, signals, and filesystem errors.
 Model checking::
 
     from dataclasses import replace
+    from musil.env import check_open
     from musil.environments.linux import process_faults
     env = process_faults(
         can_oom_kill=lambda s: s.status == "running",

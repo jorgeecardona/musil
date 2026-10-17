@@ -1,18 +1,19 @@
-"""VOPR-style liveness: does the system converge once a fault HEALS?
+"""VOPR-style liveness: does the system converge once a fault heals?
 
-The FoundationDB/TigerBeetle simulation-testing question isn't just "is it safe?" but "does it make
-progress?" -- after the network heals, does the replica actually catch up? musil's `simulate` injects
-a *sustained, heal-able* fault from a `FaultSchedule` and then asserts convergence once it lifts. A
-plain random-loss `NetworkModel` can't express this: independent per-message loss self-heals via
-retries. A partition or a crash is different -- the system can only recover after it ends.
+FoundationDB/TigerBeetle-style simulation testing asks about progress as well as safety: after the
+network heals, does the replica actually catch up? musil's `simulate` injects a sustained, heal-able
+fault from a `FaultSchedule` and then asserts convergence once it lifts. A plain random-loss
+`NetworkModel` can't express this: independent per-message loss self-heals via retries. A partition
+or a crash is different: the system can only recover after it ends.
 
 A source pushes a value to a replica; the goal is `applied == desired` once things settle.
 
-  * PARTITION the s->r link for a window, then heal:
-      - fire-and-forget (one push, no retry) -> the partition eats the only push -> WEDGED forever.
-      - per-tick re-push                      -> the first push after the heal lands -> CONVERGES.
-  * CRASH the replica with a cold restart (it loses state):
-      - with no re-push, an already-acked value is gone after restart -> LOST ON RESTART.
+  * Partition the s->r link for a window, then heal:
+      - fire-and-forget (one push, no retry): the partition eats the only push, so the replica is
+        wedged forever.
+      - per-tick re-push: the first push after the heal lands, so the system converges.
+  * Crash the replica with a cold restart (it loses state):
+      - with no re-push, an already-acked value is gone after restart (lost on restart).
 
 Each failure is a `kind="liveness"` report carrying a reproducing seed.
 
@@ -98,7 +99,9 @@ def main() -> int:
     partition = FaultSchedule(partitions=(Partition(frozenset({("s", "r")}), start=0, end=10),))
     faf = _converges(repush=False, faults=partition)
     assert not faf.ok and faf.failure is not None
-    print(f"  partition + fire-and-forget : WEDGED  (kind={faf.failure.kind}, seed={faf.failure.seed})")
+    print(
+        f"  partition + fire-and-forget : WEDGED  (kind={faf.failure.kind}, seed={faf.failure.seed})"
+    )
 
     rep = _converges(repush=True, faults=partition)
     assert rep.ok, str(rep)
@@ -107,7 +110,9 @@ def main() -> int:
     crash = FaultSchedule(crashes=(Crash(node="r", start=3, end=8, lose_state=True),))
     lost = _converges(repush=False, faults=crash)
     assert not lost.ok and lost.failure is not None
-    print(f"  crash (cold restart)        : LOST ON RESTART (kind={lost.failure.kind}, seed={lost.failure.seed})")
+    print(
+        f"  crash (cold restart)        : LOST ON RESTART (kind={lost.failure.kind}, seed={lost.failure.seed})"
+    )
 
     print("\nOnly the retrying system survives a heal; a cold restart loses an un-retried write.")
     return 0

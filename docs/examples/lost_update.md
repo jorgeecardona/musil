@@ -20,7 +20,7 @@ B_write → x becomes 1   ← B's write wins, A's increment is lost
 
 both actors incremented, but the counter ends at 1, not 2. One increment vanished.
 
-This is the **lost update** or **ABA problem** — the root cause of countless concurrency bugs in databases, counters, inventories, and account balances.
+This is the **lost update** or **ABA problem** — the root cause of many concurrency bugs in databases, counters, inventories, and account balances.
 
 ## The model
 

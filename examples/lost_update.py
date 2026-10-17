@@ -26,13 +26,17 @@ class Counter:
 MODEL = Model(
     init=Counter(),
     actions=[
-        Action("A_read", lambda s: s.a_reg is None and not s.a_done, lambda s: replace(s, a_reg=s.x)),
+        Action(
+            "A_read", lambda s: s.a_reg is None and not s.a_done, lambda s: replace(s, a_reg=s.x)
+        ),
         Action(
             "A_write",
             lambda s: s.a_reg is not None,
             lambda s: replace(s, x=(s.a_reg or 0) + 1, a_reg=None, a_done=True),
         ),
-        Action("B_read", lambda s: s.b_reg is None and not s.b_done, lambda s: replace(s, b_reg=s.x)),
+        Action(
+            "B_read", lambda s: s.b_reg is None and not s.b_done, lambda s: replace(s, b_reg=s.x)
+        ),
         Action(
             "B_write",
             lambda s: s.b_reg is not None,

@@ -1,30 +1,30 @@
 """Alternating Bit Protocol -- reliable, ordered delivery over a lossy channel, and the assumption
 that makes it work.
 
-The oldest data-link protocol that actually works, and the canonical reason a one-bit sequence number
-exists. The sender tags each frame with a bit and retransmits it until it sees that bit echoed in an
-ack; then it flips the bit and moves on. The receiver delivers a frame only when its bit matches the
-bit it expects, and echoes the frame's bit either way. That single bit lets the receiver tell a
-*fresh* message from a *retransmission* -- the difference between correct delivery and silently
-handing the same byte up twice.
+The oldest working data-link protocol, and the canonical reason a one-bit sequence number exists.
+The sender tags each frame with a bit and retransmits it until it sees that bit echoed in an ack;
+then it flips the bit and moves on. The receiver delivers a frame only when its bit matches the bit
+it expects, and echoes the frame's bit either way. That single bit lets the receiver tell a fresh
+message from a retransmission, which is the difference between correct delivery and handing the
+same byte up twice.
 
-What this example actually demonstrates -- including a finding about musil itself:
+What this example demonstrates, including a finding about musil itself:
 
-  1. ABP NEEDS A *FIFO* CHANNEL. Point musil's channel kit (which models an **unordered** network --
-     reordering for free) at ABP and `check` proves it UNSAFE: a two-generations-old frame survives in
-     the network until the one-bit counter wraps, then is wrongly accepted. This is a true property of
-     ABP -- it assumes order-preserving links -- and it surfaces a real gap in the kit: there is no
-     ordered/FIFO channel mode. (See the note at the bottom -- this is a concrete improvement for musil.)
+  1. ABP NEEDS A FIFO CHANNEL. Point musil's channel kit (which models an unordered network, so
+     reordering comes for free) at ABP and `check` proves it unsafe: a two-generations-old frame
+     survives in the network until the one-bit counter wraps, then is wrongly accepted. This is a true
+     property of ABP (it assumes order-preserving links), and it surfaces a gap in the kit: there is no
+     ordered/FIFO channel mode. (See the note at the bottom; this is a concrete improvement for musil.)
 
   2. WHY THE BIT EXISTS (safety). On a FIFO-but-duplicating link, a no-bit receiver delivers a
      duplicated frame twice. `check` returns the shortest trace to the bad state.
 
   3. THE BIT FIXES IT (safety). Real ABP on the FIFO link never delivers out of order or twice.
 
-  4. WEAK FAIRNESS IS NOT ENOUGH (liveness). "Every message is eventually delivered" is FALSE under
-     weak fairness (a lossy link may drop forever) and TRUE under STRONG fairness -- exactly the
-     distinction the README points at: strong fairness is "what you need for delivery over a lossy
-     channel." ABP is the minimal system that proves it.
+  4. WEAK FAIRNESS IS NOT ENOUGH (liveness). "Every message is eventually delivered" is false under
+     weak fairness (a lossy link may drop forever) and true under strong fairness, the distinction
+     the README points at: strong fairness is "what you need for delivery over a lossy channel."
+     ABP is the minimal system that proves it.
 
 Run me:  python examples/alternating_bit.py
 """
@@ -109,10 +109,19 @@ def build_unordered() -> Model[Net]:
     )
     data_chan = channel_actions(
         messages=[(i % 2, i) for i in range(N)],
-        get=_get_data, put=_put_data, deliver=_deliver_frame, lossy=True, name="data",
+        get=_get_data,
+        put=_put_data,
+        deliver=_deliver_frame,
+        lossy=True,
+        name="data",
     )
     ack_chan = channel_actions(
-        messages=[0, 1], get=_get_acks, put=_put_acks, deliver=_deliver_ack, lossy=True, name="ack",
+        messages=[0, 1],
+        get=_get_acks,
+        put=_put_acks,
+        deliver=_deliver_ack,
+        lossy=True,
+        name="ack",
     )
     return Model(
         init=Net(),
@@ -167,8 +176,11 @@ def build_fifo(*, use_bit: bool, duplicating: bool = False) -> Model[Slot]:
         apply=lambda s: replace(s, data=(s.s_idx % 2, s.s_idx)),
     )
     data: list[Action[Slot]] = [
-        Action("data:deliver", lambda s: s.data is not None,
-               lambda s: _fifo_deliver_data(s, use_bit=use_bit, duplicating=duplicating)),
+        Action(
+            "data:deliver",
+            lambda s: s.data is not None,
+            lambda s: _fifo_deliver_data(s, use_bit=use_bit, duplicating=duplicating),
+        ),
         Action("data:drop", lambda s: s.data is not None, lambda s: replace(s, data=None)),
     ]
     ack: list[Action[Slot]] = [
@@ -198,7 +210,9 @@ def main() -> int:
     if un.ok:
         print("  clean (unexpected!)")
     else:
-        print(f"  UNSAFE -- invariant '{un.invariant}' violated. ABP needs FIFO; the kit is unordered:")
+        print(
+            f"  UNSAFE -- invariant '{un.invariant}' violated. ABP needs FIFO; the kit is unordered:"
+        )
         _print_trace(un)
 
     print("\n=== 2. ABP on a FIFO link, but with NO sequence bit -- safety ===")
@@ -206,33 +220,47 @@ def main() -> int:
     if nobit.ok:
         print("  clean (unexpected!)")
     else:
-        print(f"  BUG FOUND -- invariant '{nobit.invariant}' violated (the duplicate is delivered twice):")
+        print(
+            f"  BUG FOUND -- invariant '{nobit.invariant}' violated (the duplicate is delivered twice):"
+        )
         _print_trace(nobit)
 
     print("\n=== 3. ABP on a FIFO link, WITH the bit -- safety ===")
     safe = check(build_fifo(use_bit=True, duplicating=True))
-    print(f"  in-order, no over-delivery: {'OK' if safe.ok else 'FAIL'} ({safe.states_explored} states)")
+    print(
+        f"  in-order, no over-delivery: {'OK' if safe.ok else 'FAIL'} ({safe.states_explored} states)"
+    )
 
     print("\n=== 4. ABP liveness over the lossy FIFO link (the weak-vs-strong lesson) ===")
     model = build_fifo(use_bit=True)
     goal: Callable[[Slot], bool] = lambda s: s.r_idx == N  # noqa: E731  -- eventually all delivered
     delivers = ["data:deliver", "ack:deliver"]
 
-    weak = check_liveness(model, goal=goal, goal_name="all-delivered", fair=["sender:send", *delivers])
-    print(f"  under WEAK fairness on delivery:   {'OK' if weak.ok else 'FAILS'}"
-          f"{'' if weak.ok else ' -- the link can drop forever (lasso below)'}")
+    weak = check_liveness(
+        model, goal=goal, goal_name="all-delivered", fair=["sender:send", *delivers]
+    )
+    print(
+        f"  under WEAK fairness on delivery:   {'OK' if weak.ok else 'FAILS'}"
+        f"{'' if weak.ok else ' -- the link can drop forever (lasso below)'}"
+    )
     if not weak.ok:
         _print_trace(weak)
 
     strong = check_liveness(
         model, goal=goal, goal_name="all-delivered", fair=["sender:send"], fair_strong=delivers
     )
-    print(f"\n  under STRONG fairness on delivery: {'OK' if strong.ok else 'FAILS'}"
-          f"{' -- a frame offered infinitely often must eventually land' if strong.ok else ''}")
+    print(
+        f"\n  under STRONG fairness on delivery: {'OK' if strong.ok else 'FAILS'}"
+        f"{' -- a frame offered infinitely often must eventually land' if strong.ok else ''}"
+    )
 
     print("\n--- improvement note for musil ---")
-    print("  The channel kit (musil.channels) models only UNORDERED links. ABP, sliding-window, and")
-    print("  any sequence-number protocol assume FIFO. A `fifo=True` mode on channel_actions (a slot")
+    print(
+        "  The channel kit (musil.channels) models only UNORDERED links. ABP, sliding-window, and"
+    )
+    print(
+        "  any sequence-number protocol assume FIFO. A `fifo=True` mode on channel_actions (a slot"
+    )
     print("  or bounded queue instead of a frozenset) would let the kit express these directly,")
     print("  instead of every example hand-rolling its own ordered channel as Part 2 does here.")
     return 0

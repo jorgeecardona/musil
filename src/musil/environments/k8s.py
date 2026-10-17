@@ -5,6 +5,7 @@ EnvironmentSpec factory and AdversarialNode for K8s pod eviction and OOM kills.
 Model checking::
 
     from dataclasses import replace
+    from musil.env import check_open
     from musil.environments.k8s import pod_eviction
     env = pod_eviction(
         can_evict=lambda s: s.status == "running",

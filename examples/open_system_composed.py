@@ -9,7 +9,7 @@ adversarial environments:
 
 The service model implements retry-with-backoff for each fault type.
 Without retries the model fails the invariant (stale config or missed writes).
-With retries it passes — and the output lists the residual proof obligations.
+With retries it passes, and the output lists the residual proof obligations.
 
 Run::
 
@@ -29,11 +29,12 @@ from musil.environments.k8s import pod_eviction
 # State
 # ---------------------------------------------------------------------------
 
+
 @dataclass(frozen=True)
 class ServiceState:
     """State of a service that writes config to etcd and data to S3."""
 
-    status: str = "running"          # running | evicted | throttled | no-leader | recovering
+    status: str = "running"  # running | evicted | throttled | no-leader | recovering
     s3_writes_pending: int = 0
     etcd_reads_pending: int = 0
     retries: int = 0
@@ -42,6 +43,7 @@ class ServiceState:
 # ---------------------------------------------------------------------------
 # System actions
 # ---------------------------------------------------------------------------
+
 
 def start_s3_write(s: ServiceState) -> ServiceState:
     return replace(s, s3_writes_pending=s.s3_writes_pending + 1)
@@ -70,26 +72,32 @@ def recover(s: ServiceState) -> ServiceState:
 service = Model(
     init=ServiceState(),
     actions=[
-        Action("start-s3-write",
-               lambda s: s.status == "running" and s.s3_writes_pending < 2,
-               start_s3_write),
-        Action("complete-s3-write",
-               lambda s: s.s3_writes_pending > 0 and s.status == "running",
-               complete_s3_write),
-        Action("start-etcd-read",
-               lambda s: s.status == "running" and s.etcd_reads_pending < 2,
-               start_etcd_read),
-        Action("complete-etcd-read",
-               lambda s: s.etcd_reads_pending > 0 and s.status == "running",
-               complete_etcd_read),
-        Action("recover",
-               lambda s: s.status != "running" and s.retries < 5,
-               recover),
+        Action(
+            "start-s3-write",
+            lambda s: s.status == "running" and s.s3_writes_pending < 2,
+            start_s3_write,
+        ),
+        Action(
+            "complete-s3-write",
+            lambda s: s.s3_writes_pending > 0 and s.status == "running",
+            complete_s3_write,
+        ),
+        Action(
+            "start-etcd-read",
+            lambda s: s.status == "running" and s.etcd_reads_pending < 2,
+            start_etcd_read,
+        ),
+        Action(
+            "complete-etcd-read",
+            lambda s: s.etcd_reads_pending > 0 and s.status == "running",
+            complete_etcd_read,
+        ),
+        Action("recover", lambda s: s.status != "running" and s.retries < 5, recover),
     ],
     invariants={
         "not-permanently-failed": lambda s: not (s.status != "running" and s.retries >= 5),
-        "no-pending-after-eviction": lambda s: not (
-            s.status == "evicted" and (s.s3_writes_pending > 0 or s.etcd_reads_pending > 0)
+        "no-pending-after-eviction": lambda s: (
+            not (s.status == "evicted" and (s.s3_writes_pending > 0 or s.etcd_reads_pending > 0))
         ),
     },
 )
@@ -98,6 +106,7 @@ service = Model(
 # ---------------------------------------------------------------------------
 # Action predicates and transitions (named functions required for pyright strict)
 # ---------------------------------------------------------------------------
+
 
 def _can_evict(s: ServiceState) -> bool:
     return s.status == "running"
@@ -137,6 +146,7 @@ etcd_env = cluster_faults(can_leader_change=_can_leader_change, on_leader_change
 # ---------------------------------------------------------------------------
 # Verify
 # ---------------------------------------------------------------------------
+
 
 def main() -> None:
     result = check_open(service, k8s_env, aws_env, etcd_env)

@@ -1,6 +1,6 @@
 # Byzantine service — wrong answers and wire corruption
 
-**What this teaches:** a Byzantine node doesn't just fail silently — it actively sends wrong data. `AdversarialNode` models a service that lies; `NetworkModel(mutate=...)` models a network that corrupts payloads in transit. Both are seeded and deterministic.
+**What this teaches:** a Byzantine node does not fail silently; it stays active and sends wrong data. `AdversarialNode` models a service that lies; `NetworkModel(mutate=...)` models a network that corrupts payloads in transit. Both are seeded and deterministic.
 
 ## Byzantine faults
 
@@ -22,7 +22,7 @@ Without validation: SimFailure(kind=liveness, ...)   ← accepted wrong value
 With validation: SimReport(ok=True, ...)   ← bad value rejected on all seeds
 ```
 
-The validation guard is the boundary check: trust nothing arriving from an external service.
+The validation guard is the boundary check: the client does not trust data arriving from an external service.
 
 ## Scenario 2: wire-level payload corruption (NetworkModel.mutate)
 

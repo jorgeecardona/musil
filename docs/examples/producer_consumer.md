@@ -19,7 +19,7 @@ P1_commit → count becomes 2  ← OVERFLOW: buffer capacity is 1
 ```
 
 The `within-capacity` invariant (`0 ≤ count ≤ CAP`) is violated.
-This is [lost_update](lost_update.md) grown into a real data structure.
+This is the same race as [lost_update](lost_update.md), applied to a data structure instead of a bare counter.
 
 ## The fix: atomic test-and-insert
 

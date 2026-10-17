@@ -6,6 +6,7 @@ request timeouts, and regional failover.
 Model checking::
 
     from dataclasses import replace
+    from musil.env import check_open
     from musil.environments.aws import aws_api_faults
     env = aws_api_faults(
         can_throttle=lambda s: s.in_flight > 0,

@@ -129,8 +129,6 @@ Models Linux process and filesystem faults.
   [Fleet aging](examples/fleet_aging.md) for the same idea applied to node age.
 - `oom_notifier(*, msg="linux:oom-kill")` — `AdversarialNode`
 - `signal_sender(*, signal="SIGTERM")` — `AdversarialNode`
-- `oom_notifier(*, msg="linux:oom-kill")` — `AdversarialNode`
-- `signal_sender(*, signal="SIGTERM")` — `AdversarialNode`
 
 ---
 
@@ -150,7 +148,7 @@ is explicitly represented through verified/axiom assumption statuses.
 `HARDWARE_MEMORY_SAFETY` is an *axiom* — seL4's proof rests on it but cannot prove it from
 within the system. It surfaces in `OpenResult.unverified_assumptions` as a residual obligation.
 
-`CAP_INTEGRITY` is *verified* by the formal proof — it does NOT appear in unverified assumptions.
+`CAP_INTEGRITY` is *verified* by the formal proof — it does not appear in unverified assumptions.
 
 **Factories:**
 
@@ -173,7 +171,7 @@ Models etcd cluster faults: leader election, write conflicts, compaction.
 | `etcd:unique-leader` | **verified** | Ongaro & Ousterhout, USENIX ATC 2014 § 5 (Safety) |
 | `etcd:compaction-bounded` | unverified | etcd docs: Maintenance § History compaction |
 
-`UNIQUE_LEADER` is verified by the Raft safety proof — it does NOT appear in unverified assumptions.
+`UNIQUE_LEADER` is verified by the Raft safety proof — it does not appear in unverified assumptions.
 
 **Factories:**
 

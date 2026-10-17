@@ -9,6 +9,7 @@ proof rests on it but cannot prove it from within the system.
 Model checking::
 
     from dataclasses import replace
+    from musil.env import check_open
     from musil.environments.sel4 import capability_revocation, HARDWARE_MEMORY_SAFETY
     env = capability_revocation(
         can_revoke=lambda s: s.cap_valid,

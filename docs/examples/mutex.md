@@ -1,6 +1,6 @@
 # Mutual exclusion (Peterson) — a correct algorithm, proved
 
-**What this teaches:** how exhaustive interleaving can *prove* a concurrency algorithm correct — not just test it. Peterson's algorithm is the textbook example of a provably correct mutex.
+**What this teaches:** how exhaustive interleaving can prove a concurrency algorithm correct rather than just test it. Peterson's algorithm is the textbook example of a provably correct mutex.
 
 ## The algorithm
 
@@ -23,7 +23,7 @@ The invariant is strict mutual exclusion:
 "mutual-exclusion": lambda s: not (s.pc0 == "crit" and s.pc1 == "crit")
 ```
 
-musil explores **every** interleaving of the eight actions and finds no state where both processes are in the critical section simultaneously. No trace, no deadlock.
+musil explores every interleaving of the eight actions and finds no state where both processes are in the critical section simultaneously. No trace, no deadlock.
 
 ```
 Result(ok=True, states_explored=...)

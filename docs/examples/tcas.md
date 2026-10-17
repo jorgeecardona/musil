@@ -6,7 +6,7 @@
 
 TCAS II (Traffic Alert and Collision Avoidance System) is mandated on all large commercial aircraft. When two aircraft are projected to come too close, each aircraft's TCAS independently selects a Resolution Advisory (RA): one climbs, one descends.
 
-Coordination is not negotiated — it is imposed. The aircraft with the **lower ICAO 24-bit address** selects its RA first and immediately broadcasts a Vertical Resolution Advisory Complement (VRC) constraint to the intruder via an addressed Mode S message (BDS register 0x30, bits MB:23–26). The constraint encodes what the intruder must *not* do:
+Coordination is imposed rather than negotiated. The aircraft with the lower ICAO 24-bit address selects its RA first and immediately broadcasts a Vertical Resolution Advisory Complement (VRC) constraint to the intruder via an addressed Mode S message (BDS register 0x30, bits MB:23–26). The constraint encodes what the intruder must *not* do:
 
 | Own selects | VRC sent         | Intruder is forced to |
 |-------------|------------------|-----------------------|
@@ -46,7 +46,7 @@ Residual obligation: `tcas:pilot-follows-ra` (unverified) — the assumption tha
 
 ICAO Amendment 42 (2003) mandated that TCAS takes absolute priority over ATC during an active RA. The `enforced_env` gates the deviation action behind `not _atc_suppressed(s)` — if an RA is active, the deviation cannot fire. The BFS finds no violation.
 
-Residual obligation: `tcas:atc-suppressed-during-ra` (unverified) — the assumption that avionics and crew procedures actually enforce the suppression. Verified formally, unverified operationally.
+Residual obligation: `tcas:atc-suppressed-during-ra` (unverified) — the assumption that avionics and crew procedures actually enforce the suppression. The invariant is verified formally; the assumption remains unverified operationally.
 
 ### 4 — v7.1 reversal + Tenerife (intruder ignores updated VRC)
 

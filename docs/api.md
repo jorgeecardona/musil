@@ -30,7 +30,7 @@ The interleaved product of independent component models.
 
 ## Channels — `channel_actions`, `send`
 
-Model a message channel (reliable / lossy / duplicating; unordered, so reordering is free).
+Model a message channel (reliable / lossy / duplicating; unordered, so reordering is checked automatically).
 
 ::: musil.channels
 
@@ -75,9 +75,9 @@ stutter) -- the oracle `simulate` uses to hold real code to a model-checked spec
 
 Deterministic simulation testing: run real event-driven node code under a controlled clock and a
 fault-injecting network, reproducible from a seed, with invariants + refinement + a convergence goal
-as the oracle. Beyond `NetworkModel`'s independent per-message loss, a `FaultSchedule` of **sustained,
-heal-able** faults — network `Partition`s and node `Crash`es (with optional cold restart) — drives
-VOPR-style **liveness** testing: after the faults heal, the system must converge to its goal (a
+as the oracle. Beyond `NetworkModel`'s independent per-message loss, a `FaultSchedule` of sustained,
+heal-able faults (network `Partition`s and node `Crash`es, with optional cold restart) drives
+VOPR-style liveness testing: after the faults heal, the system must converge to its goal (a
 failure to do so is reported as `kind="liveness"`). `shares_fate` expands one correlated failure
 into the matched per-node `Crash`es, so a shared-fate outage is named once instead of being N
 hand-matched windows that silently drift apart.
@@ -91,7 +91,7 @@ the non-deterministic *behaviors* the environment can exhibit (eviction, crash, 
 *guarantees* it commits to, and the *assumptions* those guarantees rest on (following seL4's
 two-layer assurance model: Klein et al., SOSP 2009). `check_open` composes by merging environment
 behaviors into the system's action set (so the BFS explores every adversarial move) and environment
-guarantees into the invariants. The result surface all `Assumption` objects that are not yet
+guarantees into the invariants. The result surfaces all `Assumption` objects that are not yet
 `"verified"` as residual proof obligations.
 
 ::: musil.env
