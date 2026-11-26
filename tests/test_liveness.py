@@ -313,3 +313,14 @@ def test_fair_cycle_detours_to_take_a_strong_action_seen_on_the_first_loop() -> 
     assert "A" in [step.action for step in result.cycle]
     assert "G" not in [step.state for step in result.cycle]
     assert result.cycle[-1].state == "e"
+
+
+def test_a_run_does_not_stop_while_an_unfair_action_is_enabled() -> None:
+    finish = Action[int]("finish", lambda s: s == 0, lambda s: 1)
+    model = Model(init=0, actions=[finish], terminal=lambda s: s == 1)
+    assert check_liveness(model, goal=lambda s: s == 1).ok
+
+    hang = Action[int]("hang", lambda s: s == 0, lambda s: 2)
+    model = Model(init=0, actions=[finish, hang], terminal=lambda s: s != 0)
+    result = check_liveness(model, goal=lambda s: s == 1)
+    assert result.kind == "p-unreachable"

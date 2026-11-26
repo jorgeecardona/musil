@@ -118,6 +118,10 @@ def check_liveness[S: Hashable](
     reach is not a violation. (Implemented by seeding the same analysis from every reachable Q∧¬P
     state; ``everywhere`` is ignored when ``leadsto_from`` is given.)
 
+    A run does not stop while an action is enabled, even when no action is fair: fairness only removes
+    cycles. To model something that may stop forever (a hung handler), add an action that leads to a
+    state with no way out.
+
     Fairness prunes cycles a fair scheduler would break. ``fair`` = weak fairness (an action
     *continuously* enabled along a cycle must eventually be taken). ``fair_strong`` = strong fairness
     (an action enabled *infinitely often* — i.e. in any state of the cycle — must be taken); strong

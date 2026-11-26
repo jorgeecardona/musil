@@ -4,6 +4,12 @@ All notable changes to musil are documented here. Versioning is [SemVer](https:/
 
 ## [Unreleased]
 
+## [0.36.12] - 2026-11-26
+
+### Documented: `check_liveness` assumes a run does not stop while an action is enabled
+
+- To model a hang, add an action that leads to a state with no way out. The behaviour did not change.
+
 ### Added: example models of ZeroMQ and Zenoh messaging patterns
 
 - `examples/messaging_*.py` model REQ/REP, DEALER/ROUTER, PUB/SUB, PUSH/PULL, a queue with
