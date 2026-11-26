@@ -4,6 +4,11 @@ All notable changes to musil are documented here. Versioning is [SemVer](https:/
 
 ## [Unreleased]
 
+### Added: example models of ZeroMQ and Zenoh messaging patterns
+
+- `examples/messaging_*.py` model REQ/REP, DEALER/ROUTER, PUB/SUB, PUSH/PULL, a queue with
+  acknowledgements, a Zenoh-style query and Zenoh congestion control.
+
 ## [0.36.11] - 2026-11-21
 
 ### Fixed: the loop of a fair-cycle counterexample takes every strongly-fair action it enables (#43)
