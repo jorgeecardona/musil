@@ -5,16 +5,16 @@
 <p align="center">
   <a href="https://pypi.org/project/musil/"><img alt="PyPI" src="https://img.shields.io/pypi/v/musil?style=flat-square"></a>
   <a href="https://pypi.org/project/musil/"><img alt="Python versions" src="https://img.shields.io/pypi/pyversions/musil?style=flat-square"></a>
-  <a href="https://musil-d34e71.gitlab.io/"><img alt="Docs" src="https://img.shields.io/badge/docs-musil--d34e71.gitlab.io-blue?style=flat-square"></a>
+  <a href="https://cardona-oss.gitlab.io/musil/"><img alt="Docs" src="https://img.shields.io/badge/docs-cardona--oss.gitlab.io%2Fmusil-blue?style=flat-square"></a>
   <a href="https://gitlab.com/cardona-oss/musil/-/pipelines"><img alt="Pipeline" src="https://img.shields.io/gitlab/pipeline-status/cardona-oss%2Fmusil?branch=main&style=flat-square"></a>
   <a href="https://gitlab.com/cardona-oss/musil/-/blob/main/LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue?style=flat-square"></a>
 </p>
 
 <p align="center">
-  <a href="https://musil-d34e71.gitlab.io/textbook/">Examples</a> ·
-  <a href="https://musil-d34e71.gitlab.io/verifying-distributed-systems/">Verifying a distributed system</a> ·
-  <a href="https://musil-d34e71.gitlab.io/#why-musil">Why musil</a> ·
-  <a href="https://musil-d34e71.gitlab.io/api/">API reference</a> ·
+  <a href="https://cardona-oss.gitlab.io/musil/textbook/">Examples</a> ·
+  <a href="https://cardona-oss.gitlab.io/musil/verifying-distributed-systems/">Verifying a distributed system</a> ·
+  <a href="https://cardona-oss.gitlab.io/musil/#why-musil">Why musil</a> ·
+  <a href="https://cardona-oss.gitlab.io/musil/api/">API reference</a> ·
   <a href="https://gitlab.com/cardona-oss/musil/-/blob/main/CHANGELOG.md">Changelog</a>
 </p>
 
@@ -152,11 +152,21 @@ vacuity analysis (`musil.metrics`), and kits to build models (`musil.compose`, `
 
 Each feature has a runnable model in
 [`examples/`](https://gitlab.com/cardona-oss/musil/-/tree/main/examples). The feature tour is in
-the [docs](https://musil-d34e71.gitlab.io/).
+the [docs](https://cardona-oss.gitlab.io/musil/).
+
+## Limits
+
+- musil enumerates states, so it cannot check a model with a large or unbounded state space. Cap
+  exploration with `max_states`; the result then sets `truncated`.
+- Very large models exhaust time or memory before the check finishes.
+- For a larger state space, use TLA+ with TLC. For an infinite one, use a symbolic tool such
+  as Apalache.
+- k-induction (`musil.induction.check_inductive`) removes the depth bound but still enumerates a
+  bounded domain of candidate states.
 
 ## Links
 
-- Documentation: <https://musil-d34e71.gitlab.io/>
+- Documentation: <https://cardona-oss.gitlab.io/musil/>
 - Repository: <https://gitlab.com/cardona-oss/musil>
 - PyPI: <https://pypi.org/project/musil/>
 - Changelog: [CHANGELOG.md](https://gitlab.com/cardona-oss/musil/-/blob/main/CHANGELOG.md)
