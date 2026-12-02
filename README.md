@@ -143,6 +143,9 @@ bounded domain of candidate states.
 - Liveness: `check_liveness(model, goal=P)` proves that P eventually happens (or happens again
   and again), under weak or strong fairness assumptions. A failure is a lasso: a stem that leads
   into a repeating cycle.
+- Independent parts: `musil.decompose.check_decomposed` checks a model of parts that do not
+  interact one part at a time, from the fields each action and invariant declares. Three
+  settings of three values are 9 states, not 27.
 - No dependencies, and typed: standard library only, ships `py.typed`, passes pyright strict.
 
 musil also has LTL (`check_ltl`), exact probabilities on Markov chains and Markov decision

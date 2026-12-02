@@ -35,6 +35,7 @@ assertions. Everything else lives in a submodule, imported directly:
 - ``musil.metrics`` — coverage and vacuity (is a green check meaningful?)
 - ``musil.induction`` — ``check_inductive`` (proof by k-induction, unbounded depth)
 - ``musil.symmetry`` / ``musil.por`` — symmetry and partial-order reduction, with soundness gates
+- ``musil.decompose`` — ``check_decomposed``: independent parts checked one at a time
 - ``musil.parallel`` — ``parallel_check``: the BFS fanned across fork processes (``check(workers=N)``)
 - ``musil.refine`` / ``musil.conformance`` — refinement and code-conformance checking
 - ``musil.fsm`` / ``musil.petri`` / ``musil.faults`` / ``musil.channels`` / ``musil.compose`` /
@@ -87,7 +88,7 @@ from musil.ltl import (
     check_ltl,
 )
 
-__version__ = "0.36.17"  # the single source of truth; pyproject reads it via [tool.hatch.version]
+__version__ = "0.36.18"  # the single source of truth; pyproject reads it via [tool.hatch.version]
 
 __all__ = [
     "LTL",

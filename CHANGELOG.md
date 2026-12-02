@@ -4,6 +4,19 @@ All notable changes to musil are documented here. Versioning is [SemVer](https:/
 
 ## [Unreleased]
 
+### Added: check a model of independent parts one part at a time (#47)
+
+- `musil.decompose.check_decomposed(model, footprints)` returns the verdict of `check(model)` and
+  explores each independent part alone. Three independent settings of three values are 9 states,
+  not 27. You declare the state fields each action reads and writes and the fields each invariant
+  reads, in a `Footprints` value.
+- A footprint that does not match the model raises `FootprintError` with the action or invariant
+  and the field. A counterexample is a run of the whole model.
+- `musil.decompose.decompose(model, footprints)` also returns the parts and their sizes. When the
+  model cannot be split it runs plain `check` and says why in `.fallback`.
+- `check` does not get automatic partial-order reduction. `docs/decompose.md` has the conditions,
+  the proof and the reason.
+
 ### Changed: a check that stops at `max_states` is not ok (#47)
 
 - A check that stops at `max_states` without finding a violation now returns `ok=False`,

@@ -143,6 +143,7 @@ nav:
     - Scaling:
       - Composed components + symmetry: examples/cosim_scaling.md
   - Symmetry reduction for liveness: liveness-symmetry.md
+  - Decompose independent parts: decompose.md
   - Open systems: open-systems.md
   - Pre-built environments: environments.md
   - Paper draft: paper.md

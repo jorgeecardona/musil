@@ -1,5 +1,10 @@
 # Partial-order reduction — designed, deliberately deferred
 
+Read this first: automatic ample sets are declined (#47). For a model of independent parts use
+`musil.decompose` (`docs/decompose.md`). The reasons are in
+[Declined: automatic ample sets](#declined-automatic-ample-sets-47) below. The rest of this note is
+the earlier design record.
+
 musil explores **every interleaving** of concurrent actions. That is what makes it find races, and
 also what makes it blow up: N independent actions generate N! orderings, most redundant. The standard
 cure is **partial-order reduction (POR)** — at each state, explore only a sufficient *ample set* of
@@ -123,6 +128,34 @@ safety runs only**; keep the differential test; keep liveness on the fairness en
   either a caller-DECLARED static independence + enabling relation, or dynamic (DPOR) machinery whose
   soundness over cyclic state spaces needs the full-cycle proviso. Until one is built and gated, POR is
   "supply an ample, validate with `por_sound`". `independent` gives the concrete relation to build on.
+
+## Declined: automatic ample sets (#47)
+
+Issue #47 asked for `check(model, reduction="por")`: compute the ample set at each state from
+`independent(a, b, state)` and fall back to the full exploration where independence cannot be
+shown. A design review declined it. `check` stays without partial-order reduction, and the
+"Deferred" entry above is closed as "not planned". Three reasons:
+
+- `independent(a, b, state)` is a test at one state. Condition C1 asks about every state on every
+  run from `s` before an action of the ample set fires. Two actions that commute at `s` can stop
+  commuting after a third action. Musil's actions are opaque Python functions, so the only way to
+  know is to visit those states.
+- A sound version costs as much as the full exploration. Checking C1 by search visits the states
+  the reduction was to skip. A reduction that skips the check is unsound, and an unsound reduction
+  reports "holds" for a model with a bug.
+- Partial-order reduction removes interleavings, not product states. The model of #47 is a menu
+  of independent settings. Three settings of three values have 27 reachable states in every order
+  of the actions. An invariant can read any of them, so C2 keeps them all. The states are the
+  cost, and partial-order reduction does not remove states.
+
+What was built: `musil.decompose`. The actions and invariants declare the state fields they read
+and write. Fields that share no action and no invariant are explored as separate components, so
+the three settings cost 3 + 3 + 3 states. The declarations are compared with every explored step,
+and a counterexample is replayed on the whole model. The conditions and the proof are in
+`docs/decompose.md`.
+
+`explore_por`, `por_sound` and `independent` stay for a caller who writes an ample function by
+hand and validates it.
 
 ## Measured: the SSP-master workload (#37)
 

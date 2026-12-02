@@ -61,6 +61,8 @@ State-space reductions with their soundness gates, and proof by induction beyond
 
 ::: musil.por
 
+::: musil.decompose
+
 ::: musil.symmetry
 
 ::: musil.induction
