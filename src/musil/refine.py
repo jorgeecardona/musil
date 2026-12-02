@@ -80,7 +80,10 @@ class RefinementMonitor[C, S: Hashable]:
 
     ``abstraction`` may be async (it has to read the real system rather than a captured snapshot); in
     that case feed observations through ``aobserve``, and ``observe`` raises ``TypeError`` rather than
-    silently abstracting everything to a coroutine object."""
+    silently abstracting everything to a coroutine object.
+
+    Raises ``ValueError`` when the model's exploration stops at ``max_states`` (#48): an observed state
+    or step beyond the cut would be reported as a violation."""
 
     __slots__ = ("_abs", "_edges", "_index", "_inits", "_prev_abstract", "_prev_concrete", "_require_init", "_started", "_states")
 
@@ -93,6 +96,12 @@ class RefinementMonitor[C, S: Hashable]:
         max_states: int = 1_000_000,
     ) -> None:
         g = explore(model, max_states=max_states)
+        if g.truncated:
+            # A state or step beyond the cut would be reported as a violation (#48).
+            raise ValueError(
+                "RefinementMonitor: exploration truncated at max_states; the model's states and steps "
+                "are not all known, so refinement is inconclusive. Raise max_states."
+            )
         self._states: frozenset[S] = frozenset(g.states)
         self._inits: frozenset[S] = frozenset(g.initial)
         self._edges: dict[S, frozenset[S]] = {s: frozenset(t for _, t in outs) for s, outs in g.edges.items()}

@@ -111,6 +111,17 @@ def _verdict_without_violation(states_explored: int, goal_name: str, truncated: 
     return LivenessResult(ok=True, states_explored=states_explored, goal=goal_name)
 
 
+def _cut_states[S: Hashable](g: Graph[S]) -> frozenset[S]:
+    """The states of ``g`` whose edges are not known in full (#48).
+
+    ``g.frontier`` for a graph from ``explore``. A truncated graph with no ``frontier`` (built by hand,
+    or pickled before #48) does not say where the cut is, so every state counts as cut. Empty on a
+    complete graph."""
+    if g.truncated and not g.frontier:
+        return frozenset(g.states)
+    return g.frontier
+
+
 def check_liveness[S: Hashable](
     model: Model[S],
     *,
@@ -188,6 +199,17 @@ def check_liveness[S: Hashable](
     An exploration that stops at ``max_states`` with no violation found returns ``ok=False`` with
     ``kind="truncated"`` (#47).
 
+    A violation reported on an exploration that stopped at ``max_states`` is a violation of the whole
+    model (#48). The states at the cut (``Graph.frontier``) have missing edges, so:
+
+    - ``"p-unreachable"`` is reported for a state only when it reaches no goal state and no state at
+      the cut. Every state it reaches is then fully explored, so the set is the same without the cap.
+    - ``"fair-cycle"`` is reported only for a loop of fully explored states. Fairness reads which
+      actions each state of the loop enables, and for those states the edges are complete.
+
+    Anything else found on a capped exploration is ``kind="truncated"``. With ``canonicalize`` the same
+    two rules apply to the reduced graph.
+
     Raises:
         ValueError: a fair name matches no action. With ``canonicalize``, also when: there are fair
             actions and ``canonicalize`` is not a ``Canonicalizer``; ``goal`` or ``leadsto_from`` differs
@@ -261,6 +283,10 @@ def check_liveness_of[S: Hashable](
     semantics of ``goal`` / ``everywhere`` / ``leadsto_from`` and the fairness assumptions. ``check_liveness``
     is exactly ``check_liveness_of(explore(model, max_states=max_states), ...)``.
 
+    On a truncated ``graph`` a violation is reported only when it does not depend on the states in
+    ``graph.frontier`` (#48, the two rules are in ``check_liveness``). A truncated graph with an empty
+    ``frontier`` does not say where the cut is: the result is then always ``kind="truncated"``.
+
     Raises:
         ValueError: when ``graph`` was built with ``canonicalize`` and a fair action is given. Fairness
             per action cannot be read from a reduced graph (#44): use
@@ -286,7 +312,9 @@ def check_liveness_of[S: Hashable](
     bad_succ: dict[S, list[tuple[str, S]]] = {
         s: [(a, t) for (a, t) in g.edges[s] if t in reachable_bad] for s in reachable_bad
     }
-    can_reach_goal = reaches(g, goal)
+    # A state at the cut may lead to P through edges that were not explored, so it counts as P here (#48).
+    cut = _cut_states(g)
+    can_reach_goal = reaches(g, lambda s: s in cut or goal(s))
 
     # (1) a reachable ¬P state from which P can never be reached — unconditional violation.
     for s in order:  # BFS order → shortest stem
@@ -297,7 +325,8 @@ def check_liveness_of[S: Hashable](
             )
 
     # (2) a fair recurring cycle of ¬P states (strong fairness refines into sub-SCCs, see _find_fair_scc).
-    fair_scc = _find_fair_scc(reachable_bad, bad_succ, g.edges, fairset, strongset)
+    # Only among fully expanded states: fairness reads the edges of each state of the loop (#48).
+    fair_scc = _find_fair_scc(reachable_bad - cut, bad_succ, g.edges, fairset, strongset)
     if fair_scc is not None:
         entry = next(s for s in order if s in fair_scc)  # shortest-stem entry
         return LivenessResult(
@@ -549,7 +578,10 @@ def _check_liveness_reduced[S: Hashable](
     bad_succ: dict[S, list[tuple[str, S]]] = {
         s: [(a, t) for (a, t) in g.edges[s] if t in reachable_bad] for s in reachable_bad
     }
-    can_reach_goal = reaches(g, goal)
+    # The two rules of #48, on the reduced graph: a state at the cut counts as a goal state for the trap
+    # search, and loops are searched among fully expanded states only.
+    cut = _cut_states(g)
+    can_reach_goal = reaches(g, lambda s: s in cut or goal(s))
     for s in order:
         if s not in can_reach_goal:
             return LivenessResult(
@@ -558,7 +590,7 @@ def _check_liveness_reduced[S: Hashable](
 
     rank = {s: i for i, s in enumerate(order)}
     truncated = g.truncated
-    for component in tarjan(reachable_bad, bad_succ):
+    for component in tarjan(reachable_bad - cut, bad_succ):
         if not has_internal_edge(component, bad_succ):
             continue
         rep = min(component, key=rank.__getitem__)  # shortest stem into the component

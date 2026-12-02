@@ -158,7 +158,8 @@ the [docs](https://cardona-oss.gitlab.io/musil/).
 
 - musil enumerates states, so it cannot check a model with a large or unbounded state space. Cap
   exploration with `max_states`. A run that stops at the cap with no violation is not ok: `ok` is
-  `False` and `kind` is `"truncated"`.
+  `False` and `kind` is `"truncated"`. A violation reported by a capped run is real: it does not
+  use the states at the cut.
 - Very large models exhaust time or memory before the check finishes.
 - For a larger state space, use TLA+ with TLC. For an infinite one, use a symbolic tool such
   as Apalache.

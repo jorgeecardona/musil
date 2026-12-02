@@ -22,6 +22,14 @@ All notable changes to musil are documented here. Versioning is [SemVer](https:/
 
 ### Fixed
 
+- `check_liveness`, `check_liveness_of`, `check_liveness_open` and `check_ltl` no longer report a
+  violation that exists only because the run stopped at `max_states`. A goal beyond the cap gave
+  `p-unreachable`; it now gives `kind="truncated"`. A violation among fully explored states is
+  still reported (#48).
+- `Graph` has `frontier`: the states that `explore` reached and did not expand when the cap hit.
+- `RefinementMonitor` (and `check_refinement`) and `musil.diffing.diff` raise `ValueError`, and
+  `assert_covers_table` fails, when the exploration stops at `max_states`. Before, they could
+  report a difference or pass on a partial graph (#48).
 - `check_liveness` no longer raises `StopIteration` when an action is in both `fair` and `fair_strong`. It
   counts as strongly fair (#46).
 

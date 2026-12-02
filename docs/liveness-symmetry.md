@@ -187,6 +187,30 @@ of the state space in every node order. Then the second exploration visits most 
 A loop that grows past `max_states` is skipped. If no violation is found, the result is then not ok:
 `ok` is `False`, `kind` is `"truncated"` and `truncated` is `True`.
 
+## A violation under `max_states` is real
+
+A violation reported by a run that stopped at `max_states` is a violation of the whole model, with
+or without `canonicalize` (#48). Raise `max_states` only when the result is `kind="truncated"`.
+
+`explore` records the states at the cut in `Graph.frontier`. Their edges are missing or partial.
+Every edge that is recorded is a move of the model, so every stem is a run of the model. Two rules
+keep the rest out of the verdict:
+
+- `"p-unreachable"` is reported for a state only when it reaches no goal state and no frontier
+  state. All the states it reaches are then fully explored, so it reaches the same states without
+  the cap, and none is a goal state.
+- `"fair-cycle"` is reported only for a loop of fully explored states. Fairness asks which actions
+  each state of the loop enables and which are taken inside the loop. Both are read from the edges
+  of the states of the loop, and those edges are complete.
+
+With `canonicalize`, both rules apply to the reduced graph. The second exploration of a loop reads
+the moves from the model, not from the graph.
+
+`check_ltl` uses the same rules for the forms it passes to `check_liveness`. Its general engine
+adds a stutter step only to a fully explored state with no move. A state at the cut gets none, so
+each step of a counterexample is a move of the model or the stutter of a real dead end. With
+fairness, the general engine reads the guards of the actions, which are exact at every state.
+
 ## Why the verdict is the same
 
 Names: the model has states, named actions and a group G of symmetries. Each symmetry `p` maps

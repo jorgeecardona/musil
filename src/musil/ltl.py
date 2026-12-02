@@ -61,11 +61,15 @@ def _always_terminal(_s: object) -> bool:
 def _stutter[S: Hashable](graph: Graph[S]) -> Graph[S]:
     """Add a self-loop to every state with no successor, so a finite maximal run that would end there
     becomes an infinite stuttering run — LTL's semantics are over infinite runs, and the Büchi product
-    only sees infinite runs (a dead-end product state is in no cycle). Returns a new ``Graph``."""
+    only sees infinite runs (a dead-end product state is in no cycle). Returns a new ``Graph``.
+
+    A state in ``graph.frontier`` gets no self-loop (#48): the cap cut its edges, so it is not known to
+    be a dead end. Every edge of the result is then a move of the model or the stutter of a real dead
+    end, and a lasso found on it is a run of the model."""
     edges: dict[S, tuple[tuple[str, S], ...]] = {}
     for s in graph.states:
         out = tuple(graph.edges.get(s, ()))
-        edges[s] = out if out else (("<stutter>", s),)
+        edges[s] = out if out or s in graph.frontier else (("<stutter>", s),)
     return replace(graph, edges=edges)
 
 
@@ -384,7 +388,13 @@ def check_ltl[S: Hashable](
     the graph).
 
     An exploration that stops at ``max_states`` with no violation found returns ``ok=False`` with
-    ``kind="truncated"`` (#47), on every path: it proves nothing about the states it did not reach."""
+    ``kind="truncated"`` (#47), on every path: it proves nothing about the states it did not reach.
+
+    A violation reported on an exploration that stopped at ``max_states`` is a violation of the whole
+    model (#48). The reducible forms follow the rules of ``check_liveness``. The general engine, with
+    or without fairness, adds no stutter step to a state at the cut: every step of the counterexample
+    is then a move of the model, or the stutter of a state that has no move. Fairness there reads the
+    guards of the actions, not the edges, so it is exact at every state."""
     formula = _push_negations(formula)  # negated temporal forms become reducible; e.g. !F p -> G !p
     match formula:
         case Always(arg=Eventually(arg=inner)):  # G F inner -> recurrence []<>P

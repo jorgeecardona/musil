@@ -815,13 +815,19 @@ class Graph[S: Hashable]:
     transitions (``edges[s]`` = the ``(action_name, next_state)`` pairs out of ``s``). Built by
     ``explore`` and consumed by liveness checking and graph export. ``truncated`` flags hitting the
     ``max_states`` cap. ``canonicalized`` is True when the graph was built with ``canonicalize``: its
-    states are then one per symmetry class, and ``check_liveness_of`` refuses fairness on it (#44)."""
+    states are then one per symmetry class, and ``check_liveness_of`` refuses fairness on it (#44).
+
+    ``frontier`` holds the states that were reached and not fully expanded when the cap hit (#48).
+    ``edges`` of a frontier state is empty or partial, so it says nothing about what the state
+    enables: a frontier state with no edge is not a dead end. Every edge that is recorded is a move
+    of the model. Empty on a complete graph."""
 
     initial: tuple[S, ...]
     states: tuple[S, ...]
     edges: Mapping[S, tuple[tuple[str, S], ...]]
     truncated: bool = False
     canonicalized: bool = False
+    frontier: frozenset[S] = frozenset()
 
 
 def explore[S: Hashable](
@@ -871,6 +877,8 @@ def explore[S: Hashable](
         edges={s: tuple(out) for s, out in seen.items()},
         truncated=truncated,
         canonicalized=canonicalize is not None,
+        # The state the cap interrupted (its edges are partial) and the states never expanded.
+        frontier=frozenset(frontier[head - 1 :]) if truncated else frozenset(),
     )
 
 

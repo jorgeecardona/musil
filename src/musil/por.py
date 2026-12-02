@@ -99,6 +99,7 @@ def explore_por[S: Hashable](
         edges={s: tuple(o) for s, o in seen.items()},
         truncated=truncated,
         canonicalized=canonicalize is not None,
+        frontier=frozenset(frontier[head - 1 :]) if truncated else frozenset(),
     )
 
 

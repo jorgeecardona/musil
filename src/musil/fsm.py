@@ -278,7 +278,10 @@ def assert_covers_table[S: Hashable](
     This checks CONFORMANCE (no forbidden transition), not completeness — a declared edge may be legitimately
     unreachable or held off by an extra guard, so "every table edge is exercised" is left to the caller (who
     knows which edges must be reachable); ``declared_states`` / ``terminal_states`` help build that check.
-    ``get`` is the same status projection you pass to ``transition_actions``."""
+    ``get`` is the same status projection you pass to ``transition_actions``.
+
+    Also raises ``AssertionError`` when the exploration stops at ``max_states`` with no undeclared
+    transition found (#48): the states not reached may make one."""
     __tracebackhide__ = True
     graph = explore(model, max_states=max_states)
     undeclared: set[tuple[str, str]] = set()
@@ -291,4 +294,10 @@ def assert_covers_table[S: Hashable](
     if undeclared:
         listing = ", ".join(f"{a} -> {b}" for a, b in sorted(undeclared))
         head = f"model makes status transitions not declared in the table: {listing}"
+        raise AssertionError(f"{message}\n{head}" if message else head)
+    if graph.truncated:
+        head = (
+            f"exploration stopped at max_states ({len(graph.states)} states) with no undeclared transition "
+            "found; it proves nothing about the states it did not reach. Raise max_states."
+        )
         raise AssertionError(f"{message}\n{head}" if message else head)

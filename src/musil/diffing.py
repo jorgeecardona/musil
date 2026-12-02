@@ -84,9 +84,14 @@ def diff[S: Hashable](
 ) -> ModelDiff[S]:
     """Explore ``model_a`` and ``model_b`` and return their behavioral :class:`ModelDiff` (see there).
     ``canonicalize`` is applied to both (compare modulo the same symmetry); ``max_states`` caps each
-    exploration. Reads only the reachable graphs, so it is O(states + transitions)."""
+    exploration. Reads only the reachable graphs, so it is O(states + transitions).
+
+    Raises ``ValueError`` when either exploration stops at ``max_states`` (#48): a state or transition
+    beyond the cut of one model would be reported as only in the other."""
     ga = explore(model_a, max_states=max_states, canonicalize=canonicalize)
     gb = explore(model_b, max_states=max_states, canonicalize=canonicalize)
+    if ga.truncated or gb.truncated:
+        raise ValueError("diff: exploration truncated at max_states; the delta is inconclusive. Raise max_states.")
     in_a, in_b = set(ga.states), set(gb.states)
 
     edges_a = {(s, action, t) for s in ga.states for action, t in ga.edges.get(s, ())}
