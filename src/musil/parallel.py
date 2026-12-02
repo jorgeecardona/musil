@@ -26,7 +26,8 @@ Design — level-synchronous (BSP) BFS with a parent-owned visited set:
     problem found — are byte-identical to `check`. That is the correctness anchor: **`parallel_check`
     returns the same `Result` (verdict and shortest trace) as `check`, only faster**, verified by
     equality tests across models. (Under the `max_states` runaway cap the two may stop at slightly
-    different points; the verdict is still `ok, truncated`, and `states_explored` is best-effort there.)"""
+    different points; the verdict is still `ok=False` with `kind="truncated"`, and `states_explored` is
+    best-effort there.)"""
 
 from __future__ import annotations
 
@@ -40,6 +41,7 @@ from musil.core import Result, Step, actions_source, check
 from musil.core import _seed_frontier as _seed_frontier  # pyright: ignore[reportPrivateUsage]
 from musil.core import _successors as _successors  # pyright: ignore[reportPrivateUsage]
 from musil.core import _trace_to as _trace_to  # pyright: ignore[reportPrivateUsage]
+from musil.core import _truncated_result as _truncated_result  # pyright: ignore[reportPrivateUsage]
 
 if TYPE_CHECKING:
     from musil.core import Action, EdgeInvariant, Invariant, Model
@@ -194,7 +196,7 @@ def parallel_check[S: Hashable](
                             states_by_id[nid] = nxt
                             next_level.append(nxt)
                             if len(seen) >= max_states:
-                                return Result(ok=True, states_explored=len(seen), truncated=True)
+                                return _truncated_result(len(seen))
                 level = next_level
         return Result(ok=True, states_explored=len(seen))
     finally:

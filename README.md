@@ -126,7 +126,7 @@ new tooling, and you want to catch races, deadlocks and stuck states, or prove c
 
 Use TLA+ (or a symbolic tool like Apalache) when the state space is large or infinite and you
 need symbolic reasoning. musil enumerates states, so a very large model runs out of time or
-memory. Cap it with `max_states`: the result then sets `truncated`.
+memory. Cap it with `max_states`: a capped run with no violation is not ok (`kind="truncated"`).
 
 `musil.induction.check_inductive` removes the depth bound with k-induction. It still enumerates a
 bounded domain of candidate states.
@@ -157,7 +157,8 @@ the [docs](https://cardona-oss.gitlab.io/musil/).
 ## Limits
 
 - musil enumerates states, so it cannot check a model with a large or unbounded state space. Cap
-  exploration with `max_states`; the result then sets `truncated`.
+  exploration with `max_states`. A run that stops at the cap with no violation is not ok: `ok` is
+  `False` and `kind` is `"truncated"`.
 - Very large models exhaust time or memory before the check finishes.
 - For a larger state space, use TLA+ with TLC. For an infinite one, use a symbolic tool such
   as Apalache.

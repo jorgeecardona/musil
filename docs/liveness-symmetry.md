@@ -184,7 +184,8 @@ The gain is large when the loops of non-goal states are small: a model where fau
 and each repair is a step forward. The gain is small when one loop of non-goal states covers most
 of the state space in every node order. Then the second exploration visits most of the full graph.
 
-A loop that grows past `max_states` is skipped, and a result that holds is marked `truncated`.
+A loop that grows past `max_states` is skipped. If no violation is found, the result is then not ok:
+`ok` is `False`, `kind` is `"truncated"` and `truncated` is `True`.
 
 ## Why the verdict is the same
 

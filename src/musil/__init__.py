@@ -87,7 +87,7 @@ from musil.ltl import (
     check_ltl,
 )
 
-__version__ = "0.36.14"  # the single source of truth; pyproject reads it via [tool.hatch.version]
+__version__ = "0.36.15"  # the single source of truth; pyproject reads it via [tool.hatch.version]
 
 __all__ = [
     "LTL",

@@ -1434,18 +1434,18 @@ def test_negative_assertion_helpers_pin_the_counterexample():
         assert_violates(check(counter_model(5)))
 
 
-def test_assert_ok_rejects_a_truncated_green_by_default():
-    # An unbounded upward counter truncates at the cap: ok=True but inconclusive (the space wasn't swept).
+def test_assert_ok_rejects_a_truncated_sweep_by_default():
+    # An unbounded upward counter truncates at the cap: not ok, kind "truncated" (the space wasn't swept).
     m = Model(
         init=Acct(0),
         actions=[Action("up", enabled=lambda s: True, apply=lambda s: Acct(s.bal + 1))],
         terminal=lambda s: False,
     )
     r = check(m, max_states=5)
-    assert r.ok and r.truncated
+    assert not r.ok and r.kind == "truncated" and r.truncated  # (#47)
     with pytest.raises(AssertionError):
-        assert_ok(r)  # a truncated green proves nothing -> fail by default
-    assert_ok(r, truncated="ok")  # explicit opt-in accepts an inconclusive pass
+        assert_ok(r)  # a truncated sweep proves nothing -> fail by default
+    assert_ok(r, truncated="ok")  # explicit opt-in accepts a deliberately capped run
 
 
 # --------------------------------------------------------------------------------------------------
@@ -1602,7 +1602,7 @@ def test_edge_invariant_expansion_truncates_and_covers_the_same_space():
     # (_extend_frontier), instead of running _successors twice. Pin the two properties that guards:
     # (a) a runaway counter with a trivially-holding edge invariant stops at the cap (truncation honoured),
     r = check(_unbounded_ctr_edge(), max_states=5)
-    assert r.ok and r.truncated and r.states_explored == 5
+    assert not r.ok and r.kind == "truncated" and r.truncated and r.states_explored == 5
     # (b) a bounded model sweeps exactly the reachable set explore builds -- no successor dropped or dup'd --
     m = _bounded_ctr_edge()
     assert check(m).ok  # the edge invariant holds on every real transition

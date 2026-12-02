@@ -161,7 +161,7 @@ def test_max_states_truncation_is_reported() -> None:
 
     model = Model(init=N(0), actions=[Action("inc", lambda _s: True, lambda s: N(s.n + 1))])
     result = check(model, max_states=50)
-    assert result.ok and result.truncated
+    assert not result.ok and result.kind == "truncated" and result.truncated  # not ok on a cap (#47)
     assert result.states_explored >= 50
 
 

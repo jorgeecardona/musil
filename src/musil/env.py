@@ -86,7 +86,9 @@ class OpenResult[S: Hashable]:
     ``Assumption`` that is not yet ``"verified"`` -- these are the residual proof obligations
     the caller must discharge for the verification to be unconditional.
 
-    ``bool(open_result)`` delegates to ``result.ok`` so it works in assertions."""
+    ``bool(open_result)`` delegates to ``result.ok`` so it works in assertions. ``kind`` and
+    ``truncated`` delegate too, so ``assert_ok`` and ``assert_violates`` see a check that stopped at
+    ``max_states`` (``ok`` False, ``kind`` ``"truncated"``, #47)."""
 
     result: Result[S]
     unverified_assumptions: tuple[Assumption, ...]
@@ -94,6 +96,16 @@ class OpenResult[S: Hashable]:
     @property
     def ok(self) -> bool:
         return self.result.ok
+
+    @property
+    def kind(self) -> str | None:
+        """The ``kind`` of the underlying ``Result``."""
+        return self.result.kind
+
+    @property
+    def truncated(self) -> bool:
+        """Whether the underlying check stopped at ``max_states``."""
+        return self.result.truncated
 
     def __bool__(self) -> bool:
         return self.ok
@@ -156,7 +168,9 @@ def check_open[S: Hashable](
 class OpenLivenessResult[S: Hashable]:
     """The outcome of ``check_liveness_open``: the underlying ``LivenessResult`` plus every ``Assumption``
     from the environments that is not yet ``"verified"`` (the residual proof obligations). ``bool`` and
-    ``ok`` delegate to the liveness verdict, so it works in assertions."""
+    ``ok`` delegate to the liveness verdict, so it works in assertions. ``kind`` and ``truncated``
+    delegate too, so ``assert_ok`` and ``assert_violates`` see a check that stopped at ``max_states``
+    (``ok`` False, ``kind`` ``"truncated"``, #47)."""
 
     result: LivenessResult[S]
     unverified_assumptions: tuple[Assumption, ...]
@@ -164,6 +178,16 @@ class OpenLivenessResult[S: Hashable]:
     @property
     def ok(self) -> bool:
         return self.result.ok
+
+    @property
+    def kind(self) -> str | None:
+        """The ``kind`` of the underlying ``LivenessResult``."""
+        return self.result.kind
+
+    @property
+    def truncated(self) -> bool:
+        """Whether the underlying check stopped at ``max_states``."""
+        return self.result.truncated
 
     def __bool__(self) -> bool:
         return self.ok

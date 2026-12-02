@@ -4,6 +4,22 @@ All notable changes to musil are documented here. Versioning is [SemVer](https:/
 
 ## [Unreleased]
 
+### Changed: a check that stops at `max_states` is not ok (#47)
+
+- A check that stops at `max_states` without finding a violation now returns `ok=False`,
+  `kind="truncated"` and `truncated=True`. Before, it returned `ok=True` with `truncated=True`. It
+  prints `INCONCLUSIVE: stopped at max_states` with the number of states explored.
+- Applies to `check`, `check_of`, `parallel_check`, `check_cached`, `check_open`, `check_liveness`,
+  `check_liveness_of`, `check_liveness_open`, `check_ltl` and the helpers in `musil.patterns`.
+  `check_all` returns one entry with `kind="truncated"` instead of an empty list. The `musil`
+  command exits 1.
+- A violation found before the cap is reported as before.
+- Who is affected: a test that asserts `check(model, max_states=N).ok` (or `assert check(...)`) on a
+  capped run now fails. Raise `max_states` until the check finishes. For a deliberately capped run,
+  use `assert_ok(result, truncated="ok")`. For a test that expects a violation, use
+  `assert_violates(result)`: it fails on a truncated result, because a cut sweep proves nothing.
+- `OpenResult` and `OpenLivenessResult` have `kind` and `truncated`, read from the result they wrap.
+
 ### Fixed
 
 - `check_liveness` no longer raises `StopIteration` when an action is in both `fair` and `fair_strong`. It

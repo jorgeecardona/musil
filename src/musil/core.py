@@ -232,7 +232,11 @@ def enumerate_actions[S: Hashable](schemas: Iterable[ActionSchema[S]]) -> list[A
 class Result[S: Hashable]:
     """The outcome. ``ok`` is True when the whole reachable space satisfied every invariant with no
     deadlock. Otherwise ``kind`` is ``"invariant"`` or ``"deadlock"``, ``invariant`` names the broken
-    one, and ``trace`` is the shortest path from an initial state to the offending state."""
+    one, and ``trace`` is the shortest path from an initial state to the offending state.
+
+    A sweep that stops at ``max_states`` with no violation found is not ok (#47): ``ok`` is False,
+    ``kind`` is ``"truncated"``, ``truncated`` is True and ``trace`` is empty. It proves nothing about
+    the states it did not reach. A violation found before the cap keeps its own ``kind``."""
 
     ok: bool
     states_explored: int
@@ -261,9 +265,14 @@ class Result[S: Hashable]:
         return self.ok
 
     def __str__(self) -> str:
+        # ``ok and truncated`` is the shape before #47 (a hand-built or unpickled result): same answer.
+        if self.kind == "truncated" or (self.ok and self.truncated):
+            return (
+                f"INCONCLUSIVE: stopped at max_states ({self.states_explored} states explored, "
+                "no violation among them)"
+            )
         if self.ok:
-            cap = " (TRUNCATED at cap)" if self.truncated else ""
-            return f"OK — {self.states_explored} states, no violations{cap}"
+            return f"OK — {self.states_explored} states, no violations"
         if self.kind == "invariant":
             head = f"INVARIANT VIOLATED: {self.invariant}"
             if self.reason:
@@ -277,6 +286,14 @@ class Result[S: Hashable]:
         else:
             head = "DEADLOCK (a non-terminal state with no enabled action)"
         return f"{head}\n{format_trace(self.trace, loop=self.loop)}\n({self.states_explored} states explored)"
+
+
+def _truncated_result(states_explored: int) -> Result[Any]:
+    """Return the ``Result`` of a sweep that stopped at ``max_states`` with no violation found (#47).
+
+    ``ok`` is False and ``kind`` is ``"truncated"``. Every capped path builds its result here, so they
+    report the same thing."""
+    return Result(ok=False, states_explored=states_explored, kind="truncated", truncated=True)
 
 
 def format_trace[S: Hashable](
@@ -356,10 +373,10 @@ def assert_ok(result: Verdict, message: str | None = None, *, truncated: Literal
     instead, so the failure message is the ``Init: ... -> action: ...`` rendering ``__str__`` already
     produces. ``message`` is prefixed when the same assertion runs over several models.
 
-    ``truncated`` governs a passing-but-TRUNCATED result — the ``max_states`` cap stopped the sweep before
-    the space was exhausted, so a green verdict proves nothing about the unexplored part. The default
-    ``"fail"`` rejects it (raise ``max_states``, or pass ``truncated="ok"`` to accept an inconclusive pass);
-    this closes the quiet hole of a truncated green being read as proof.
+    ``truncated`` governs a truncated result with no violation (``kind == "truncated"``): the
+    ``max_states`` cap stopped the sweep before the space was exhausted, so it proves nothing about the
+    unexplored part. The default ``"fail"`` rejects it: raise ``max_states``. Pass ``truncated="ok"`` to
+    accept it in a deliberately capped run. A violation found before the cap fails in both modes.
 
     Works on any musil result (they all carry ``ok`` and a meaningful ``__str__``), and needs no test
     framework -- it is a plain ``AssertionError``, so ``unittest`` and bare ``assert`` get it too."""
@@ -367,13 +384,27 @@ def assert_ok(result: Verdict, message: str | None = None, *, truncated: Literal
     # that reprints the elided repr as the helper's arguments. It is an ordinary local otherwise, so
     # nothing here depends on pytest being installed.
     __tracebackhide__ = True
+    if _is_truncated_clean(result):
+        if truncated == "ok":
+            return
+        head = (
+            "the sweep stopped at max_states and proves nothing about the states it did not reach; "
+            "raise max_states or pass truncated='ok'"
+        )
+        rendered = f"{head}\n{result}"
+        raise AssertionError(f"{message}\n{rendered}" if message else rendered)
     if not result.ok:
         rendered = str(result)
         raise AssertionError(f"{message}\n{rendered}" if message else rendered)
-    if truncated == "fail" and getattr(result, "truncated", False):
-        head = "check passed but TRUNCATED at max_states -- a truncated green proves nothing; raise max_states or pass truncated='ok'"
-        rendered = f"{head}\n{result}"
-        raise AssertionError(f"{message}\n{rendered}" if message else rendered)
+
+
+def _is_truncated_clean(result: Verdict) -> bool:
+    """Whether ``result`` is a sweep cut at ``max_states`` with no violation found.
+
+    Also True for ``ok and truncated``, the shape before #47 (a hand-built or unpickled result)."""
+    if getattr(result, "kind", None) == "truncated":
+        return True
+    return result.ok and bool(getattr(result, "truncated", False))
 
 
 def assert_violates(
@@ -388,7 +419,9 @@ def assert_violates(
     """Assert a check FOUND a violation — the red-side counterpart to ``assert_ok`` — optionally pinning the
     details, rendering the full counterexample on any mismatch.
 
-    Fails if ``result.ok`` (no violation was found). Then, for each given constraint: ``kind`` must equal the
+    Fails if ``result.ok`` (no violation was found). Fails on a truncated result with no violation
+    (``kind == "truncated"``): the sweep was cut at ``max_states`` and proves nothing (#47). Then, for
+    each given constraint: ``kind`` must equal the
     verdict kind (``"invariant"`` / ``"deadlock"`` / ``"p-unreachable"`` / ``"fair-cycle"`` / ``"ltl"``);
     ``invariant`` must equal the broken invariant name; every name in ``via`` must appear among the
     counterexample's ``action_names``; and ``where`` must hold on the ``witness`` (the offending state).
@@ -400,6 +433,11 @@ def assert_violates(
         rendered = f"{reason}\n{result}"
         raise AssertionError(f"{message}\n{rendered}" if message else rendered)
 
+    if _is_truncated_clean(result):
+        fail(
+            "expected a violation, but the sweep was cut at max_states and proves nothing: "
+            "no violation among the states explored; raise max_states"
+        )
     if result.ok:
         fail("expected a violation, but the check passed")
     got_kind = getattr(result, "kind", None)
@@ -548,7 +586,8 @@ def check[S: Hashable](
 ) -> Result[S]:
     """Breadth-first sweep of every reachable state. Returns the first invariant violation or
     deadlock found (shortest trace, because BFS visits by increasing depth), else OK once the whole
-    reachable space is exhausted. ``max_states`` is a runaway guard for unbounded models.
+    reachable space is exhausted. ``max_states`` is a runaway guard for unbounded models: a sweep that
+    reaches it with no violation returns ``ok=False`` with ``kind="truncated"`` (#47).
 
     ``workers`` > 1 runs the SAME sweep across that many fork processes (:func:`musil.parallel.parallel_check`)
     to cut wall-clock on a large, CPU-bound space — same verdict and same shortest trace, just faster. It
@@ -633,7 +672,7 @@ def check[S: Hashable](
                 state, sid, source, canon, ident, seen, parent, states_by_id, frontier, max_states
             )
         if truncated:
-            return Result(ok=True, states_explored=len(seen), truncated=True)
+            return _truncated_result(len(seen))
         if not fired and not model.terminal(state):
             return Result(
                 ok=False,
@@ -677,6 +716,8 @@ def check_all[S: Hashable](
         "distinct" entries: return e.g. the failure category so all instances collapse to one witness.
     Results are ordered shortest-trace-first (BFS visits by increasing depth), so the most easily-triggered
     problems lead. An EMPTY list means the model is fully correct (the analog of ``check(...).ok`` being True).
+    A sweep that stops at ``max_states`` never returns an empty list (#47): with no violation found it
+    returns one entry with ``kind="truncated"``, and with violations each entry has ``truncated=True``.
     Unlike ``reachable_violations`` (one ``StateViolation`` per offending state, no path), each entry here is a
     full ``Result`` with a reproducible ``trace``. Shares ``check``'s invariant semantics, ``canonicalize``
     (symmetry reduction), ``key`` (hashable identity for non-hashable states — must be INJECTIVE over reachable
@@ -740,6 +781,8 @@ def check_all[S: Hashable](
 
     results = sorted(found.values(), key=lambda r: len(r.trace))
     if truncated:
+        if not results:
+            return [_truncated_result(len(seen))]
         results = [replace(r, truncated=True) for r in results]
     return results
 
@@ -905,7 +948,7 @@ def check_of[S: Hashable](graph: Graph[S], model: Model[S]) -> Result[S]:
 
     Deadlock detection needs a COMPLETE graph: on a truncated one a cut-off frontier state looks like a sink,
     so deadlocks are not reported there (invariant violations still are — a reachable violating state is a
-    real bug regardless), and a clean result carries ``truncated=True`` (inconclusive). ``check(model)``
+    real bug regardless), and a clean result is ``ok=False`` with ``kind="truncated"`` (#47). ``check(model)``
     equals ``check_of(explore(model), model)`` on a complete graph, but ``check`` keeps its early-exit (it
     stops at the first violation without building the whole graph), so prefer ``check`` when the verdict is
     all you need. ``states_explored`` is the whole graph here, not ``check``'s partial count at early-exit."""
@@ -945,7 +988,9 @@ def check_of[S: Hashable](graph: Graph[S], model: Model[S]) -> Result[S]:
             if t not in parent:
                 parent[t] = (state, name)
                 frontier.append(t)
-    return Result(ok=True, states_explored=total, truncated=graph.truncated)
+    if graph.truncated:
+        return _truncated_result(total)
+    return Result(ok=True, states_explored=total)
 
 
 def never[S: Hashable](action: str, *, when: Callable[[S], bool] | None = None) -> EdgeInvariant[S]:

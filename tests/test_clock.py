@@ -52,12 +52,12 @@ def _reply_by(deadline: int, horizon: int) -> tuple[Model[Req], BoundedClock[Req
     return model, clock
 
 
-def test_the_clock_bounds_the_space_where_an_unbounded_one_only_looks_green() -> None:
-    # an unbounded tick: check hits the cap and returns ok=True with truncated=True, which reads as
-    # success. This is the failure mode bounded_clock exists to remove.
+def test_the_clock_bounds_the_space_where_an_unbounded_one_is_cut_at_the_cap() -> None:
+    # an unbounded tick: check stops at the cap and returns kind="truncated", not ok (#47). Nothing is
+    # proved. bounded_clock makes the space finite, so the sweep finishes.
     runaway = Model(init=World(), actions=[Action("tick", lambda _s: True, lambda s: replace(s, now=s.now + 1))])
     loose = check(runaway, max_states=500)
-    assert loose.ok and loose.truncated  # "OK", having proved nothing
+    assert not loose.ok and loose.kind == "truncated" and loose.truncated
 
     clock = _clock(8)
     bounded = Model(init=World(), actions=[clock.action], terminal=clock.at_horizon)

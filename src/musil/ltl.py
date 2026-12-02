@@ -29,6 +29,7 @@ from dataclasses import dataclass, replace
 from itertools import count
 
 from musil.core import Graph, Model, Result, Step, check, explore
+from musil.core import _truncated_result as _truncated_result  # pyright: ignore[reportPrivateUsage]
 from musil.history import LastAction, action_taken, with_last_action
 from musil.liveness import LivenessResult, check_liveness, has_internal_edge, tarjan
 
@@ -338,7 +339,9 @@ def _check_ltl_fair[S: Hashable](
     graph = _stutter(explore(augmented, max_states=max_states))
     found = GeneralizedBuchi[LastAction[S]].from_ltl(Not(prop)).accepting_lasso(graph)
     if found is None:
-        return Result(ok=True, states_explored=len(graph.states), truncated=graph.truncated)
+        if graph.truncated:
+            return _truncated_result(len(graph.states))
+        return Result(ok=True, states_explored=len(graph.states))
     steps, loop = found
     trace = tuple(Step(action=s.action, state=s.state.state) for s in steps)
     return Result(
@@ -378,7 +381,10 @@ def check_ltl[S: Hashable](
     over the stutter-extended reachable graph (a ``Result`` with ``kind="ltl"`` on violation). On violation the ``Result`` carries a counterexample trace: the accepting
     lasso of the ``Not(formula)`` automaton mapped back to model states — ``<init> -> ...(stem)... ->
     ...(cycle)`` — a concrete run that refutes the formula. Requires hashable states (the engine explores
-    the graph)."""
+    the graph).
+
+    An exploration that stops at ``max_states`` with no violation found returns ``ok=False`` with
+    ``kind="truncated"`` (#47), on every path: it proves nothing about the states it did not reach."""
     formula = _push_negations(formula)  # negated temporal forms become reducible; e.g. !F p -> G !p
     match formula:
         case Always(arg=Eventually(arg=inner)):  # G F inner -> recurrence []<>P
@@ -406,9 +412,14 @@ def check_ltl[S: Hashable](
                 return check_liveness(model, goal=p, goal_name=name, fair=fair, fair_strong=fair_strong, max_states=max_states)
         case And(left=a, right=b):  # model |= (a & b) iff model |= a and model |= b (conjunction splits)
             left_result = check_ltl(model, a, name=name, fair=fair, fair_strong=fair_strong, max_states=max_states)
-            if not left_result.ok:
+            if left_result.ok:
+                return check_ltl(model, b, name=name, fair=fair, fair_strong=fair_strong, max_states=max_states)
+            if left_result.kind != "truncated":
                 return left_result
-            return check_ltl(model, b, name=name, fair=fair, fair_strong=fair_strong, max_states=max_states)
+            # The left side was cut at max_states (#47). A violation of the right side still refutes
+            # the conjunction; without one the whole check stays inconclusive.
+            right_result = check_ltl(model, b, name=name, fair=fair, fair_strong=fair_strong, max_states=max_states)
+            return left_result if right_result.ok else right_result
         case _:
             pass
     # Fairness on the general-engine path: reduce fair-LTL to plain LTL over the with_last_action model,
@@ -423,7 +434,9 @@ def check_ltl[S: Hashable](
     graph = _stutter(explore(model, max_states=max_states))
     found = GeneralizedBuchi[S].from_ltl(Not(formula)).accepting_lasso(graph)
     if found is None:
-        return Result(ok=True, states_explored=len(graph.states), truncated=graph.truncated)
+        if graph.truncated:
+            return _truncated_result(len(graph.states))
+        return Result(ok=True, states_explored=len(graph.states))
     steps, loop = found
     return Result(
         ok=False,

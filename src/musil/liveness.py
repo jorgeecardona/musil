@@ -27,7 +27,7 @@ from __future__ import annotations
 from collections import Counter
 from collections.abc import Callable, Hashable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import cast
+from typing import Any, cast
 
 from musil.core import Action, Graph, Model, Step, actions_source, explore, format_trace, reaches
 from musil.symmetry import Canonicalizer
@@ -44,6 +44,9 @@ class LivenessResult[S: Hashable]:
     """Outcome of an "eventually P" check. ``ok`` True means every run reaches P. Otherwise ``kind``
     is ``"p-unreachable"`` or ``"fair-cycle"``; ``stem`` is the shortest path from an initial state
     to the offending state, and ``cycle`` is the recurring loop (empty for a P-unreachable sink).
+
+    An exploration that stops at ``max_states`` with no violation found is not ok (#47): ``ok`` is
+    False, ``kind`` is ``"truncated"``, ``truncated`` is True, and ``stem`` and ``cycle`` are empty.
 
     For ``"fair-cycle"``, ``cycle`` is built to be fair on its own, so it is not always the shortest
     loop through the offending state (#43). It takes each strongly-fair action enabled at a state it
@@ -75,9 +78,14 @@ class LivenessResult[S: Hashable]:
         return self.ok
 
     def __str__(self) -> str:
+        # ``ok and truncated`` is the shape before #47 (a hand-built or unpickled result): same answer.
+        if self.kind == "truncated" or (self.ok and self.truncated):
+            return (
+                f"INCONCLUSIVE: stopped at max_states ({self.states_explored} states explored, "
+                f"no run among them that misses '{self.goal}')"
+            )
         if self.ok:
-            cap = " (TRUNCATED at cap)" if self.truncated else ""
-            return f"OK — eventually '{self.goal}' on every run ({self.states_explored} states){cap}"
+            return f"OK — eventually '{self.goal}' on every run ({self.states_explored} states)"
         if self.kind == "p-unreachable":
             return (
                 f"LIVENESS VIOLATED: '{self.goal}' is unreachable from a reachable state\n"
@@ -89,6 +97,18 @@ class LivenessResult[S: Hashable]:
             f"{format_trace(self.stem)}\n  --- loops forever ---\n{loop}\n"
             f"({self.states_explored} states explored)"
         )
+
+
+def _verdict_without_violation(states_explored: int, goal_name: str, truncated: bool) -> LivenessResult[Any]:
+    """Return the result of a liveness check that found no violation.
+
+    ok when the exploration was complete. Cut at ``max_states``, it is ``ok=False`` with
+    ``kind="truncated"`` (#47): the states not reached may hold a violation."""
+    if truncated:
+        return LivenessResult(
+            ok=False, states_explored=states_explored, goal=goal_name, kind="truncated", truncated=True
+        )
+    return LivenessResult(ok=True, states_explored=states_explored, goal=goal_name)
 
 
 def check_liveness[S: Hashable](
@@ -164,6 +184,9 @@ def check_liveness[S: Hashable](
     action cannot be read from the reduced graph. ``states_explored`` counts the reduced graph plus the
     non-canonical states of those loops. A loop that grows past ``max_states`` is skipped and the result
     is ``truncated``.
+
+    An exploration that stops at ``max_states`` with no violation found returns ``ok=False`` with
+    ``kind="truncated"`` (#47).
 
     Raises:
         ValueError: a fair name matches no action. With ``canonicalize``, also when: there are fair
@@ -257,7 +280,7 @@ def check_liveness_of[S: Hashable](
 
     region = _bad_region(g, goal, everywhere, leadsto_from)
     if region is None:
-        return LivenessResult(ok=True, states_explored=len(g.states), goal=goal_name, truncated=g.truncated)
+        return _verdict_without_violation(len(g.states), goal_name, g.truncated)
     parent, order, reachable_bad = region
 
     bad_succ: dict[S, list[tuple[str, S]]] = {
@@ -283,7 +306,7 @@ def check_liveness_of[S: Hashable](
             cycle=_fair_cycle(fair_scc, entry, bad_succ, g.edges, fairset, strongset),
         )
 
-    return LivenessResult(ok=True, states_explored=len(g.states), goal=goal_name, truncated=g.truncated)
+    return _verdict_without_violation(len(g.states), goal_name, g.truncated)
 
 
 @dataclass(frozen=True, slots=True)
@@ -509,7 +532,7 @@ def _check_liveness_reduced[S: Hashable](
     explored = len(g.states)
     region = _bad_region(g, goal, everywhere, leadsto_from)
     if region is None:
-        return LivenessResult(ok=True, states_explored=explored, goal=goal_name, truncated=g.truncated)
+        return _verdict_without_violation(explored, goal_name, g.truncated)
     parent, order, reachable_bad = region
     inits = model.initial_states()
 
@@ -569,7 +592,7 @@ def _check_liveness_reduced[S: Hashable](
             stem=(*stem, *to_entry),
             cycle=_fair_cycle(fair_scc, entry, succ, edges, weak, strong),
         )
-    return LivenessResult(ok=True, states_explored=explored, goal=goal_name, truncated=truncated)
+    return _verdict_without_violation(explored, goal_name, truncated)
 
 
 def _bad_region[S: Hashable](

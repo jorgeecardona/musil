@@ -28,6 +28,7 @@ import hashlib
 import json
 import pickle
 from collections.abc import Callable, Hashable
+from dataclasses import replace
 from pathlib import Path
 from typing import cast
 
@@ -104,10 +105,17 @@ def check_cached[S: Hashable](
     as in ``check``; changing one of THEM is a logic change too, so bump ``version`` for it as well.
 
     Writing the cache is best-effort: a directory that cannot be created or written just means the check
-    runs (and returns) normally, never an error."""
+    runs (and returns) normally, never an error.
+
+    A check that stopped at ``max_states`` is cached like any other and comes back ``ok=False`` with
+    ``kind="truncated"`` (#47). An entry stored by an older musil as ``ok=True, truncated=True`` is
+    returned in the new form, never as ok."""
     digest = _digest(model, version=version, max_states=max_states, canonicalize=canonicalize, key=key)
     path = Path(cache_dir) / f"{digest}.pkl"
-    return _load_or_store(path, lambda: check(model, max_states=max_states, canonicalize=canonicalize, key=key))
+    result = _load_or_store(path, lambda: check(model, max_states=max_states, canonicalize=canonicalize, key=key))
+    if result.ok and result.truncated:
+        return replace(result, ok=False, kind="truncated")
+    return result
 
 
 def clear_verdict_cache(cache_dir: str | Path = DEFAULT_CACHE_DIR) -> int:

@@ -1,7 +1,8 @@
 """Command line (also installed as the ``musil`` command):
 
 - ``python -m musil <model.py> [--dot]`` — load a module, find a ``Model`` named ``MODEL`` (or ``model``),
-  and either run ``check`` (exit 0 if it holds, 1 on a violation) or, with ``--dot``, print its Graphviz DOT.
+  and either run ``check`` (exit 0 if it holds, 1 on a violation or when the sweep stops at
+  ``max_states``) or, with ``--dot``, print its Graphviz DOT.
 - ``python -m musil doctor <path>`` — scan a file or directory for hand-rolled patterns a shipped musil API
   already covers (see ``musil.doctor.scan``), printing ``file:line:col: pattern: suggestion``. Advisory:
   it always exits 0.

@@ -2,11 +2,10 @@
 
 ``sim`` has a virtual clock; ``Model``/``Action`` has none, so every timeout model (a wait with a
 deadline, a retry ladder that gives up) hand-rolls the same two things: a tick action, and a bound to
-stop it running forever. The bound is the part that is easy to get wrong, and getting it wrong is
-quiet. An unbounded clock does not fail -- ``check`` hits ``max_states`` and returns
-``Result(ok=True, truncated=True)``, which reads as success to ``if result:`` and prints as
-``OK -- 1000000 states, no violations (TRUNCATED at cap)``. Nothing was proved and it looks like
-something was.
+stop it running forever. The bound is the part that is easy to get wrong. With an unbounded clock
+``check`` never finishes the sweep: it stops at ``max_states`` and returns
+``Result(ok=False, kind="truncated", truncated=True)``, which prints as
+``INCONCLUSIVE: stopped at max_states``. Nothing was proved.
 
 ``bounded_clock`` makes the bound a declared number instead of an open-coded guard, and makes the
 question it raises answerable: **was the horizon binding?** A green result under a binding horizon
