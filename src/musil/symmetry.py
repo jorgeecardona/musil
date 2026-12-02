@@ -22,17 +22,23 @@ state name a component?**
 Both still have to pass ``symmetry_reduction_sound`` on a small instance before being trusted on a
 large one -- that gate is the point, and neither construction removes the obligation. The sorting
 case is exactly where it earns its keep: a model that grows a ``leader`` field next year makes a
-previously-sound sort unsound, and nothing about the sort itself changes to say so."""
+previously-sound sort unsound, and nothing about the sort itself changes to say so.
+
+Each construction returns a ``Canonicalizer``: the ``canonicalize`` function plus ``swaps``, which
+lists symmetric variants of a state. ``check_liveness(model, canonicalize=...)`` uses ``swaps`` to
+check that the fair actions are symmetric (#44). The return type stays ``Callable[[S], S]``, so the
+state type is still inferred from the call site."""
 
 from __future__ import annotations
 
 from collections.abc import Callable, Hashable, Iterable, Mapping, Sequence
-from dataclasses import is_dataclass, replace
-from itertools import permutations
+from dataclasses import dataclass, is_dataclass, replace
+from itertools import pairwise, permutations
 from math import factorial
 from typing import Any, cast
 
 __all__ = [
+    "Canonicalizer",
     "canonical_by_fields",
     "canonical_by_permutations",
     "canonical_by_sorting",
@@ -41,6 +47,32 @@ __all__ = [
 # A stable total order for picking an orbit's representative. Any fixed one is canonical; repr is
 # used because model states are arbitrary hashable values and need not be comparable with <.
 type Order[S] = Callable[[S], Any]
+
+
+@dataclass(frozen=True, slots=True)
+class Canonicalizer[S: Hashable]:
+    """A ``canonicalize`` function that can also list symmetric variants of a state.
+
+    Call it as the ``canonicalize`` of ``check`` and ``explore``. ``check_liveness`` needs ``swaps`` to
+    check that ``fair`` and ``fair_strong`` are symmetric (#44).
+
+    ``swaps(state)`` returns the images of ``state`` under a fixed list of symmetries that generates
+    the whole group. For N interchangeable nodes: the N-1 states with nodes k and k+1 swapped. The
+    list has the same symmetries in the same order for every state.
+    """
+
+    canonical: Callable[[S], S]
+    swaps: Callable[[S], Iterable[S]]
+
+    def __call__(self, state: S) -> S:
+        """Return the canonical form of ``state``."""
+        return self.canonical(state)
+
+
+def _neighbour_swaps[T](items: Sequence[T]) -> Iterable[tuple[T, ...]]:
+    """Each copy of ``items`` with two neighbours swapped. These swaps generate every permutation."""
+    for k in range(len(items) - 1):
+        yield (*items[:k], items[k + 1], items[k], *items[k + 2 :])
 
 
 def canonical_by_sorting[S: Hashable, T](
@@ -69,7 +101,10 @@ def canonical_by_sorting[S: Hashable, T](
     def canonicalize(state: S) -> S:
         return put(state, tuple(sorted(get(state), key=key)))  # type: ignore[arg-type, type-var]
 
-    return canonicalize
+    def swaps(state: S) -> tuple[S, ...]:
+        return tuple(put(state, swapped) for swapped in _neighbour_swaps(get(state)))
+
+    return Canonicalizer(canonicalize, swaps)
 
 
 def canonical_by_permutations[S: Hashable, I](
@@ -112,7 +147,13 @@ def canonical_by_permutations[S: Hashable, I](
     def canonicalize(state: S) -> S:
         return min((relabel(state, p) for p in perms), key=order)
 
-    return canonicalize
+    same = {i: i for i in identities}
+    neighbours = tuple({**same, a: b, b: a} for a, b in pairwise(identities))
+
+    def swaps(state: S) -> tuple[S, ...]:
+        return tuple(relabel(state, p) for p in neighbours)
+
+    return Canonicalizer(canonicalize, swaps)
 
 
 def _read_field(state: object, name: str) -> Iterable[Any]:
@@ -155,4 +196,11 @@ def canonical_by_fields[S: Hashable](*fields: str, key: Callable[[Any], Any] | N
         updates = {name: tuple(sorted(_read_field(state, name), key=key)) for name in fields}
         return _with_fields(state, updates)
 
-    return canonicalize
+    def swaps(state: S) -> tuple[S, ...]:
+        return tuple(
+            _with_fields(state, {name: swapped})
+            for name in fields
+            for swapped in _neighbour_swaps(tuple(_read_field(state, name)))
+        )
+
+    return Canonicalizer(canonicalize, swaps)

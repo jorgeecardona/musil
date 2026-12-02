@@ -4,6 +4,16 @@ All notable changes to musil are documented here. Versioning is [SemVer](https:/
 
 ## [Unreleased]
 
+## [0.36.13] - 2026-12-02
+
+### Added: symmetry reduction for liveness (#44)
+
+- `check_liveness` and `check_liveness_open` take `canonicalize=`, as `check` does. Fairness stays
+  per action (`Repair0` .. `Repair3`), and a counterexample is a run of the model. A goal that names
+  a node, or a fair set with only some nodes of a family, raises `ValueError`. With fair actions,
+  `check_liveness_of` refuses a graph built with `canonicalize`. See
+  `docs/liveness-symmetry.md`.
+
 ## [0.36.12] - 2026-11-26
 
 ### Documented: `check_liveness` assumes a run does not stop while an action is enabled

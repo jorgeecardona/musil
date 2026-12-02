@@ -188,6 +188,7 @@ def check_liveness_open[S: Hashable](
     fair: Iterable[str] | None = None,
     fair_strong: Iterable[str] = (),
     max_states: int = 1_000_000,
+    canonicalize: Callable[[S], S] | None = None,
 ) -> OpenLivenessResult[S]:
     """Check a LIVENESS property of ``system`` under adversarial environments — the liveness counterpart
     of ``check_open``, so the same ``EnvironmentSpec`` faults are not written twice (once as env behaviors
@@ -204,6 +205,10 @@ def check_liveness_open[S: Hashable](
     guarantees are not re-checked here — they are safety, verified by ``check_open`` on the same envs; this
     form verifies the liveness goal under the env's faults. Unverified assumptions from all environments are
     surfaced in ``OpenLivenessResult.unverified_assumptions``.
+
+    ``canonicalize`` turns on symmetry reduction and passes to ``check_liveness``, with the same
+    conditions and the same refusals (#44). The symmetry must also map the environment behaviors to
+    each other.
 
     ``check_liveness_open(system, goal=...)`` with no environments matches ``check_liveness(system, goal=...)``
     with ``fair`` defaulting to the system's own moves."""
@@ -226,6 +231,7 @@ def check_liveness_open[S: Hashable](
         fair=fairset,
         fair_strong=fair_strong,
         max_states=max_states,
+        canonicalize=canonicalize,
     )
     unverified = tuple(
         assumption

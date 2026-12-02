@@ -563,6 +563,8 @@ def check[S: Hashable](
     Getting that wrong silently drops reachable states (misses bugs), so VALIDATE it on small
     instances with ``symmetry_reduction_sound`` before trusting it on large ones. Counterexample
     traces are then witnesses *up to symmetry* (each step a real action followed by a renaming).
+    ``check_liveness`` takes the same ``canonicalize`` and adds conditions on the goal and on the fair
+    actions (see ``docs/liveness-symmetry.md``).
 
     ``key`` maps a state to a HASHABLE identity used ONLY for the visited-set + trace bookkeeping. Supply
     it when the state itself is NOT hashable (e.g. a pydantic model or a dataclass with ``list`` fields) so
@@ -769,12 +771,14 @@ class Graph[S: Hashable]:
     """The full reachable state graph: initial states, every reachable state, and the labelled
     transitions (``edges[s]`` = the ``(action_name, next_state)`` pairs out of ``s``). Built by
     ``explore`` and consumed by liveness checking and graph export. ``truncated`` flags hitting the
-    ``max_states`` cap."""
+    ``max_states`` cap. ``canonicalized`` is True when the graph was built with ``canonicalize``: its
+    states are then one per symmetry class, and ``check_liveness_of`` refuses fairness on it (#44)."""
 
     initial: tuple[S, ...]
     states: tuple[S, ...]
     edges: Mapping[S, tuple[tuple[str, S], ...]]
     truncated: bool = False
+    canonicalized: bool = False
 
 
 def explore[S: Hashable](
@@ -823,6 +827,7 @@ def explore[S: Hashable](
         states=tuple(seen),
         edges={s: tuple(out) for s, out in seen.items()},
         truncated=truncated,
+        canonicalized=canonicalize is not None,
     )
 
 

@@ -98,6 +98,7 @@ def explore_por[S: Hashable](
         states=tuple(seen),
         edges={s: tuple(o) for s, o in seen.items()},
         truncated=truncated,
+        canonicalized=canonicalize is not None,
     )
 
 

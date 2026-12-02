@@ -24,10 +24,13 @@ Dependency-free; for finite (bounded) models."""
 
 from __future__ import annotations
 
-from collections.abc import Callable, Hashable, Iterable, Mapping
+from collections import Counter
+from collections.abc import Callable, Hashable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from typing import cast
 
-from musil.core import Graph, Model, Step, explore, format_trace, reaches
+from musil.core import Action, Graph, Model, Step, actions_source, explore, format_trace, reaches
+from musil.symmetry import Canonicalizer
 
 __all__ = [
     "LivenessResult",
@@ -98,6 +101,7 @@ def check_liveness[S: Hashable](
     leadsto_from: Callable[[S], bool] | None = None,
     goal_name: str = "goal",
     max_states: int = 1_000_000,
+    canonicalize: Callable[[S], S] | None = None,
 ) -> LivenessResult[S]:
     """Prove a liveness property and return a lasso counterexample if it fails.
 
@@ -133,8 +137,54 @@ def check_liveness[S: Hashable](
     unfair-faults split lives on the actions, not in a parallel list kept in sync by hand. An explicit tuple
     is validated: a name matching no action raises ``ValueError`` (a silent no-match fails in the unsound
     direction). Tags and validation apply to a static ``actions`` list; with ``actions_fn`` pass names
-    explicitly (they are then used unchecked)."""
+    explicitly (they are then used unchecked).
+
+    ``canonicalize`` turns on symmetry reduction, as in ``check`` (#44). With fair actions it must be a
+    ``musil.symmetry.Canonicalizer``: ``canonical_by_sorting``, ``canonical_by_fields`` and
+    ``canonical_by_permutations`` return one. The verdict equals the verdict without ``canonicalize``
+    when three things hold (the argument is in ``docs/liveness-symmetry.md``):
+
+    1. ``canonicalize`` is a real symmetry of the model: it returns the same state for every state of
+       a symmetry class, and the symmetry maps initial states to initial states and actions to
+       actions (a swap of nodes 0 and 1 turns ``Repair0`` into ``Repair1``).
+    2. ``goal`` and ``leadsto_from`` give the same answer for a state and for its canonical form.
+    3. ``fair`` and ``fair_strong`` hold every action of a symmetric family or none of it: all of
+       ``Repair0`` .. ``Repair3``, never ``Repair0`` alone. Fairness stays per action.
+
+    Condition 3 is checked in full when condition 1 holds. Conditions 1 and 2 are the caller's
+    obligation, as in ``check``. They are checked on the states the run sees, which catches a goal that
+    names a node, but it is not a proof. Compare with a run without ``canonicalize`` on a small instance
+    first.
+
+    A counterexample is a run of the model itself, not a run up to symmetry: ``stem`` and ``cycle`` are
+    built by applying the model's actions without ``canonicalize``.
+
+    Cost: reachability and the search for loops use the reduced graph. Each loop (SCC) of non-goal
+    states of the reduced graph is then explored once more without the reduction, because fairness per
+    action cannot be read from the reduced graph. ``states_explored`` counts the reduced graph plus the
+    non-canonical states of those loops. A loop that grows past ``max_states`` is skipped and the result
+    is ``truncated``.
+
+    Raises:
+        ValueError: a fair name matches no action. With ``canonicalize``, also when: there are fair
+            actions and ``canonicalize`` is not a ``Canonicalizer``; ``goal`` or ``leadsto_from`` differs
+            between a state and its canonical form; a symmetry maps a fair action to an action that is
+            not fair in the same way; two actions that do the same differ in fairness, so the image of
+            a fair action cannot be told; or a state and a symmetric variant do not have the same moves.
+    """
     weak, strong = _resolve_fairness(model, fair, fair_strong)
+    if canonicalize is not None:
+        return _check_liveness_reduced(
+            model,
+            canonicalize,
+            goal=goal,
+            weak=weak,
+            strong=strong,
+            everywhere=everywhere,
+            leadsto_from=leadsto_from,
+            goal_name=goal_name,
+            max_states=max_states,
+        )
     return check_liveness_of(
         explore(model, max_states=max_states),
         goal=goal,
@@ -186,37 +236,28 @@ def check_liveness_of[S: Hashable](
     counterpart to ``check_liveness`` (as ``coverage_of`` is to ``coverage``), so several analyses can share
     one ``explore``. Same properties, verdict, and lasso counterexample; see ``check_liveness`` for the full
     semantics of ``goal`` / ``everywhere`` / ``leadsto_from`` and the fairness assumptions. ``check_liveness``
-    is exactly ``check_liveness_of(explore(model, max_states=max_states), ...)``."""
+    is exactly ``check_liveness_of(explore(model, max_states=max_states), ...)``.
+
+    Raises:
+        ValueError: when ``graph`` was built with ``canonicalize`` and a fair action is given. Fairness
+            per action cannot be read from a reduced graph (#44): use
+            ``check_liveness(model, canonicalize=...)``. Without fair actions a reduced graph is
+            accepted. The verdict is then right for a symmetric ``goal``, and the counterexample is a
+            run up to symmetry.
+    """
     g = graph
     fairset = frozenset(fair)
     strongset = frozenset(fair_strong)
+    if g.canonicalized and (fairset or strongset):
+        raise ValueError(
+            "check_liveness_of: the graph was explored with canonicalize, and fairness per action cannot "
+            "be read from a reduced graph. Call check_liveness(model, canonicalize=...) instead."
+        )
 
-    bad = {s for s in g.states if not goal(s)}
-    if not bad:
+    region = _bad_region(g, goal, everywhere, leadsto_from)
+    if region is None:
         return LivenessResult(ok=True, states_explored=len(g.states), goal=goal_name, truncated=g.truncated)
-
-    if leadsto_from is not None:
-        # [](Q -> <>P): a violating run holds Q at some point, then stays ¬P forever. Every such run
-        # has a witnessing reachable Q∧¬P state; seed from all of them and stay within ¬P (once P is
-        # hit the obligation is discharged). Same ¬P-subgraph analysis as <>P, different seed.
-        triggers = [s for s in g.states if s in bad and leadsto_from(s)]
-        if not triggers:
-            return LivenessResult(ok=True, states_explored=len(g.states), goal=goal_name, truncated=g.truncated)
-        parent, order = _bfs(triggers, lambda s: [(a, t) for (a, t) in g.edges[s] if t in bad])
-        reachable_bad = set(order)
-    elif everywhere:
-        # []<>P: a violating run may start anywhere, so seed from EVERY reachable ¬P state and take
-        # stems over the full graph (the prefix may pass through P states before entering a stale cycle).
-        parent, order_all = _bfs(g.initial, lambda s: g.edges[s])
-        order = [s for s in order_all if s in bad]
-        reachable_bad = set(bad)
-    else:
-        # <>P: a violating run is ¬P throughout, so seed from ¬P inits and stay within ¬P.
-        bad_inits = [s for s in g.initial if s in bad]
-        if not bad_inits:
-            return LivenessResult(ok=True, states_explored=len(g.states), goal=goal_name, truncated=g.truncated)
-        parent, order = _bfs(bad_inits, lambda s: [(a, t) for (a, t) in g.edges[s] if t in bad])
-        reachable_bad = set(order)
+    parent, order, reachable_bad = region
 
     bad_succ: dict[S, list[tuple[str, S]]] = {
         s: [(a, t) for (a, t) in g.edges[s] if t in reachable_bad] for s in reachable_bad
@@ -242,6 +283,328 @@ def check_liveness_of[S: Hashable](
         )
 
     return LivenessResult(ok=True, states_explored=len(g.states), goal=goal_name, truncated=g.truncated)
+
+
+@dataclass(frozen=True, slots=True)
+class _Reduction[S: Hashable]:
+    """The model's moves with and without ``canonicalize``, plus the checks that refuse a ``goal`` or a
+    fair set that the symmetry does not preserve (#44)."""
+
+    source: Callable[[S], Iterable[Action[S]]]
+    canonicalize: Callable[[S], S]
+    goal: Callable[[S], bool]
+    leadsto_from: Callable[[S], bool] | None
+    weak: frozenset[str]
+    strong: frozenset[str]
+    def canon(self, state: S) -> S:
+        """The canonical form of ``state``, after checking that both look the same to the property."""
+        rep = self.canonicalize(state)
+        if rep is state or rep == state:
+            return rep
+        is_goal = self.goal(rep)
+        if self.goal(state) != is_goal:
+            raise ValueError(
+                f"check_liveness: goal is not symmetric. It is {not is_goal} for {state!r} and {is_goal} "
+                f"for its canonical form {rep!r}. Use a goal that does not name a node, or drop canonicalize."
+            )
+        if self.leadsto_from is not None and self.leadsto_from(state) != self.leadsto_from(rep):
+            raise ValueError(
+                f"check_liveness: leadsto_from is not symmetric. It differs between {state!r} and its "
+                f"canonical form {rep!r}. Use a predicate that does not name a node, or drop canonicalize."
+            )
+        return rep
+
+    def check_variants(self, swaps: Callable[[S], Iterable[S]], graph: Graph[S]) -> None:
+        """Refuse when a symmetric variant of a state of ``graph`` has another canonical form, goal or
+        ``leadsto_from`` than the state."""
+        for state in graph.states:
+            for variant in swaps(state):
+                if self.canon(variant) != state:
+                    raise ValueError(
+                        f"check_liveness: canonicalize does not return one state per symmetry class. {state!r} "
+                        f"and its variant {variant!r} have different canonical forms."
+                    )
+
+    def check_fair_sets(self, swaps: Callable[[S], Iterable[S]], graph: Graph[S]) -> None:
+        """Refuse when a symmetry maps a fair action to an action that is not fair in the same way.
+
+        Follows each action name through the symmetries of ``swaps``, starting from the actions that
+        ``graph`` enables. So every action of a symmetric family is reached from one member, also the
+        members that no state of ``graph`` enables.
+        """
+        witness: dict[str, S] = {}
+        for state in graph.states:
+            for name, _nxt in graph.edges[state]:
+                witness.setdefault(name, state)
+        todo = list(witness.items())
+        while todo:
+            name, state = todo.pop()
+            fairness = self._fairness(name)
+            for k, state2 in enumerate(swaps(state)):
+                images = self._images(name, state, k, swaps, graph)
+                if not images:
+                    raise ValueError(
+                        f"check_liveness: canonicalize is not a symmetry of the model. No action does from "
+                        f"{state2!r} what {name} does from its variant {state!r}. Check canonicalize with "
+                        "symmetry_reduction_sound."
+                    )
+                odd = sorted(n for n in images if self._fairness(n) != fairness)
+                if len(odd) == len(images):
+                    raise ValueError(
+                        f"check_liveness: the fair actions are not symmetric. {name} and {odd[0]} are the same "
+                        "action on different nodes, and only one of them is fair, or they are fair in "
+                        "different ways. List every action of a symmetric family in fair / fair_strong (all "
+                        "of Repair0..RepairN, not one), or drop canonicalize."
+                    )
+                if odd:
+                    same = sorted(set(images) - set(odd))
+                    raise ValueError(
+                        f"check_liveness: cannot tell which action is {name} on another node. {same} and {odd} "
+                        "do the same in every state checked, and they differ in fairness. Give them the same "
+                        "fairness, or drop canonicalize."
+                    )
+                for image in images:
+                    if image not in witness:
+                        witness[image] = state2
+                        todo.append((image, state2))
+
+    def _fairness(self, name: str) -> tuple[bool, bool]:
+        return name in self.weak, name in self.strong
+
+    def _images(
+        self, name: str, state: S, k: int, swaps: Callable[[S], Iterable[S]], graph: Graph[S]
+    ) -> list[str]:
+        """The actions that can be ``name`` under symmetry number ``k`` of ``swaps``.
+
+        The image does, from the variant of a state, what ``name`` does from the state, and is enabled in
+        the variant exactly when ``name`` is enabled in the state. ``state`` enables ``name`` and is tried
+        first. The states of ``graph`` are tried only while the candidates differ in fairness.
+        """
+        fairness = self._fairness(name)
+        images: list[str] | None = None
+        for at in (state, *graph.states):
+            if images is not None and all(self._fairness(n) == fairness for n in images):
+                break
+            action = next((a for a in self.source(at) if a.name == name and a.enabled(at)), None)
+            at2 = tuple(swaps(at))[k]
+            nxt2 = None if action is None else tuple(swaps(action.apply(at)))[k]
+            fits = {a.name for a in self.source(at2) if a.enabled(at2) and (nxt2 is None or a.apply(at2) == nxt2)}
+            if images is None:
+                images = sorted(fits)
+            elif action is None:
+                images = [n for n in images if n not in fits]
+            else:
+                images = [n for n in images if n in fits]
+        return images or []
+
+    def moves(self, state: S) -> tuple[tuple[str, S], ...]:
+        """The enabled ``(action_name, next_state)`` pairs of ``state``, not canonicalized."""
+        return tuple((a.name, a.apply(state)) for a in self.source(state) if a.enabled(state))
+
+    def unfold(
+        self, start: S, component: set[S], graph: Graph[S], max_states: int
+    ) -> tuple[dict[S, list[tuple[str, S]]], dict[S, tuple[tuple[str, S], ...]]] | None:
+        """The states of the model, not reduced, that ``start`` reaches without leaving ``component``.
+
+        ``component`` is one loop (SCC) of the reduced graph. Returns ``(succ, edges)``: ``edges[s]`` is
+        every move of ``s`` and ``succ[s]`` the moves that stay inside. Returns None past ``max_states``.
+        """
+        succ: dict[S, list[tuple[str, S]]] = {}
+        edges: dict[S, tuple[tuple[str, S], ...]] = {}
+        seen = {start}
+        frontier = [start]
+        while frontier:
+            state = frontier.pop()
+            out = self.moves(state)
+            classes: Counter[tuple[bool, bool, S]] = Counter()
+            inside: list[tuple[str, S]] = []
+            for name, nxt in out:
+                rep = self.canon(nxt)
+                classes[(name in self.weak, name in self.strong, rep)] += 1
+                if rep in component:
+                    inside.append((name, nxt))
+                    if nxt not in seen:
+                        seen.add(nxt)
+                        frontier.append(nxt)
+            if len(seen) > max_states:
+                return None
+            edges[state] = out
+            succ[state] = inside
+            self._same_moves(state, classes, graph)
+        return succ, edges
+
+    def _same_moves(self, state: S, classes: Counter[tuple[bool, bool, S]], graph: Graph[S]) -> None:
+        """Refuse when ``state`` and its canonical form do not have the same moves up to symmetry."""
+        rep = self.canonicalize(state)
+        if graph.truncated or rep == state:
+            return
+        expected = Counter((name in self.weak, name in self.strong, nxt) for name, nxt in graph.edges[rep])
+        if classes != expected:
+            raise ValueError(
+                f"check_liveness: canonicalize is not a symmetry of the model. {state!r} and its canonical "
+                f"form {rep!r} do not have the same moves: the same number of weakly-fair, strongly-fair and "
+                "other actions into each symmetry class. Check canonicalize with symmetry_reduction_sound."
+            )
+
+    def lift(self, starts: Iterable[S], path: Sequence[Step[S]]) -> tuple[Step[S], ...]:
+        """A run of the model, not reduced, that follows ``path``, a path of the reduced graph.
+
+        Starts at the state of ``starts`` whose canonical form is the first state of ``path``. Each step
+        keeps the action name of ``path`` when that action leads to the right symmetry class, and takes
+        another action that does otherwise (the same action under the symmetry).
+        """
+        first = path[0].state
+        cur = next((s for s in starts if self.canonicalize(s) == first), None)
+        if cur is None:
+            raise ValueError(f"check_liveness: no initial state has the canonical form {first!r}.")
+        run = [Step(action="<init>", state=cur)]
+        for step in path[1:]:
+            options = [(name, nxt) for name, nxt in self.moves(cur) if self.canon(nxt) == step.state]
+            if not options:
+                raise ValueError(
+                    f"check_liveness: canonicalize is not a symmetry of the model. {cur!r} has no move into "
+                    f"the symmetry class of {step.state!r}, and its canonical form has one ({step.action}). "
+                    "Check canonicalize with symmetry_reduction_sound."
+                )
+            name, cur = next((o for o in options if o[0] == step.action), options[0])
+            run.append(Step(action=name, state=cur))
+        return tuple(run)
+
+
+def _check_liveness_reduced[S: Hashable](
+    model: Model[S],
+    canonicalize: Callable[[S], S],
+    *,
+    goal: Callable[[S], bool],
+    weak: frozenset[str],
+    strong: frozenset[str],
+    everywhere: bool,
+    leadsto_from: Callable[[S], bool] | None,
+    goal_name: str,
+    max_states: int,
+) -> LivenessResult[S]:
+    """``check_liveness`` with symmetry reduction (#44); the argument is in ``docs/liveness-symmetry.md``.
+
+    Reachability, the trap search and the SCC decomposition run on the reduced graph. Fairness per
+    action is decided on one SCC of the model itself per SCC of the reduced graph, found by ``unfold``.
+    The other SCCs over the same symmetry classes are its images under the symmetry, so they give the
+    same answer when the fair sets are symmetric. A counterexample is rebuilt by ``lift`` and a second
+    ``unfold`` from the end of the stem, so every step in it is a move of the model.
+    """
+    plain: Callable[[S], S] = canonicalize
+    swaps = cast("Canonicalizer[S]", canonicalize).swaps if isinstance(canonicalize, Canonicalizer) else None
+    if (weak or strong) and swaps is None:
+        raise ValueError(
+            "check_liveness: with fair actions, canonicalize must be a musil.symmetry.Canonicalizer, so that "
+            "the fair sets can be checked against the symmetry. canonical_by_sorting, canonical_by_fields "
+            "and canonical_by_permutations return one. Wrap your own function with "
+            "Canonicalizer(canonical=..., swaps=...)."
+        )
+    red = _Reduction(actions_source(model), plain, goal, leadsto_from, weak, strong)
+    g = explore(model, max_states=max_states, canonicalize=red.canon)
+    if swaps is not None:
+        red.check_variants(swaps, g)
+        red.check_fair_sets(swaps, g)
+    explored = len(g.states)
+    region = _bad_region(g, goal, everywhere, leadsto_from)
+    if region is None:
+        return LivenessResult(ok=True, states_explored=explored, goal=goal_name, truncated=g.truncated)
+    parent, order, reachable_bad = region
+    inits = model.initial_states()
+
+    def real_stem(state: S) -> tuple[Step[S], ...]:
+        stem = _stem(parent, state)
+        if leadsto_from is None:
+            return red.lift(inits, stem)
+        # The stem of a response property starts at a trigger. Lift it from an initial state, so the
+        # trigger is a state the model reaches, then cut the part before the trigger as without reduction.
+        to_trigger = _stem(_bfs(g.initial, lambda s: g.edges[s])[0], stem[0].state)
+        run = red.lift(inits, (*to_trigger, *stem[1:]))[len(to_trigger) - 1 :]
+        return (Step(action="<init>", state=run[0].state), *run[1:])
+
+    bad_succ: dict[S, list[tuple[str, S]]] = {
+        s: [(a, t) for (a, t) in g.edges[s] if t in reachable_bad] for s in reachable_bad
+    }
+    can_reach_goal = reaches(g, goal)
+    for s in order:
+        if s not in can_reach_goal:
+            return LivenessResult(
+                ok=False, states_explored=explored, goal=goal_name, kind="p-unreachable", stem=real_stem(s)
+            )
+
+    rank = {s: i for i, s in enumerate(order)}
+    truncated = g.truncated
+    for component in tarjan(reachable_bad, bad_succ):
+        if not has_internal_edge(component, bad_succ):
+            continue
+        rep = min(component, key=rank.__getitem__)  # shortest stem into the component
+        if weak or strong:
+            unfolded = red.unfold(rep, component, g, max_states)
+            if unfolded is None:
+                truncated = True
+                continue
+            succ, edges = unfolded
+            explored += sum(1 for s in succ if s not in g.edges)
+            if _find_fair_scc(set(succ), succ, edges, weak, strong) is None:
+                continue
+        stem = real_stem(rep)
+        start = stem[-1].state
+        unfolded = red.unfold(start, component, g, max_states)
+        if unfolded is None:
+            truncated = True
+            continue
+        succ, edges = unfolded
+        fair_scc = _find_fair_scc(set(succ), succ, edges, weak, strong)
+        if fair_scc is None:
+            raise ValueError(
+                "check_liveness: canonicalize is not a symmetry of the model. A loop is fair from "
+                f"{rep!r} and not from the symmetric state {start!r}. Check canonicalize with "
+                "symmetry_reduction_sound."
+            )
+        to_entry = _path_to(set(succ), start, succ, fair_scc.__contains__)
+        entry = to_entry[-1].state if to_entry else start
+        return LivenessResult(
+            ok=False, states_explored=explored, goal=goal_name, kind="fair-cycle",
+            stem=(*stem, *to_entry),
+            cycle=_fair_cycle(fair_scc, entry, succ, edges, weak, strong),
+        )
+    return LivenessResult(ok=True, states_explored=explored, goal=goal_name, truncated=truncated)
+
+
+def _bad_region[S: Hashable](
+    g: Graph[S],
+    goal: Callable[[S], bool],
+    everywhere: bool,
+    leadsto_from: Callable[[S], bool] | None,
+) -> tuple[dict[S, tuple[S, str] | None], list[S], set[S]] | None:
+    """The non-goal states a violating run can stay in, or None when there is none.
+
+    Returns ``(parent, order, region)``: ``order`` lists the region by increasing stem length and
+    ``parent`` rebuilds the stem of each state in it.
+    """
+    bad = {s for s in g.states if not goal(s)}
+    if not bad:
+        return None
+    if leadsto_from is not None:
+        # [](Q -> <>P): a violating run holds Q at some point, then stays ¬P forever. Every such run
+        # has a witnessing reachable Q∧¬P state; seed from all of them and stay within ¬P (once P is
+        # hit the obligation is discharged). Same ¬P-subgraph analysis as <>P, different seed.
+        triggers = [s for s in g.states if s in bad and leadsto_from(s)]
+        if not triggers:
+            return None
+        parent, order = _bfs(triggers, lambda s: [(a, t) for (a, t) in g.edges[s] if t in bad])
+        return parent, order, set(order)
+    if everywhere:
+        # []<>P: a violating run may start anywhere, so seed from EVERY reachable ¬P state and take
+        # stems over the full graph (the prefix may pass through P states before entering a stale cycle).
+        parent, order_all = _bfs(g.initial, lambda s: g.edges[s])
+        return parent, [s for s in order_all if s in bad], bad
+    # <>P: a violating run is ¬P throughout, so seed from ¬P inits and stay within ¬P.
+    bad_inits = [s for s in g.initial if s in bad]
+    if not bad_inits:
+        return None
+    parent, order = _bfs(bad_inits, lambda s: [(a, t) for (a, t) in g.edges[s] if t in bad])
+    return parent, order, set(order)
 
 
 def has_internal_edge[S: Hashable](scc: set[S], succ: Mapping[S, list[tuple[str, S]]]) -> bool:
