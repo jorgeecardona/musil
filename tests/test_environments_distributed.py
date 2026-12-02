@@ -20,7 +20,8 @@ class V:
 
 def _divergence_env() -> EnvironmentSpec[V]:
     return record_reality_divergence(
-        can_diverge=lambda s: s.record == s.reality and not s.used,
+        # Bounded: an unbounded drift has no end, so the sweep would stop at max_states and prove nothing (#47).
+        can_diverge=lambda s: s.record == s.reality and not s.used and s.reality < 4,
         on_diverge=lambda s: dc_replace(s, reality=s.reality + 1),  # reality drifts; record goes stale
     )
 
