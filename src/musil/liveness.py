@@ -246,8 +246,9 @@ def check_liveness_of[S: Hashable](
             run up to symmetry.
     """
     g = graph
-    fairset = frozenset(fair)
     strongset = frozenset(fair_strong)
+    # Strong fairness implies weak fairness, so an action in both lists counts as strong (#46).
+    fairset = frozenset(fair) - strongset
     if g.canonicalized and (fairset or strongset):
         raise ValueError(
             "check_liveness_of: the graph was explored with canonicalize, and fairness per action cannot "

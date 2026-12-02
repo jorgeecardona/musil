@@ -4,6 +4,11 @@ All notable changes to musil are documented here. Versioning is [SemVer](https:/
 
 ## [Unreleased]
 
+### Fixed
+
+- `check_liveness` no longer raises `StopIteration` when an action is in both `fair` and `fair_strong`. It
+  counts as strongly fair (#46).
+
 ## [0.36.13] - 2026-12-02
 
 ### Added: symmetry reduction for liveness (#44)

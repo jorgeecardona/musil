@@ -324,3 +324,18 @@ def test_a_run_does_not_stop_while_an_unfair_action_is_enabled() -> None:
     model = Model(init=0, actions=[finish, hang], terminal=lambda s: s != 0)
     result = check_liveness(model, goal=lambda s: s == 1)
     assert result.kind == "p-unreachable"
+
+
+def test_an_action_in_fair_and_fair_strong_counts_as_strong() -> None:
+    # Found by a random search (#46): this model raised StopIteration with T4 in both lists.
+    steps = [(2, 0, 3), (1, 3, 1), (2, 2, 2), (0, 2, 1), (0, 1, 0)]
+    actions = [
+        Action[int](f"T{i}", lambda s, a=a, g=g: s == a or (s == g and a % 2 == 0), lambda _s, b=b: b)
+        for i, (a, b, g) in enumerate(steps)
+    ]
+    model = Model(init=0, actions=actions)
+    names = [a.name for a in actions]
+    both = check_liveness(model, goal=lambda s: s == 3, fair=names, fair_strong=["T4"])
+    only_strong = check_liveness(model, goal=lambda s: s == 3, fair=names[:4], fair_strong=["T4"])
+    assert (both.ok, both.kind) == (only_strong.ok, only_strong.kind) == (False, "fair-cycle")
+    assert both.cycle
