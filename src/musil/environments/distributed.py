@@ -18,10 +18,13 @@ Model checking::
     from musil.environments.distributed import record_reality_divergence
     from musil.env import check_open
     env = record_reality_divergence(
-        can_diverge=lambda s: s.record == s.reality,
+        can_diverge=lambda s: s.record == s.reality and s.reality < 4,  # bound the drift
         on_diverge=lambda s: replace(s, reality=s.reality + 1),  # reality drifts; the record goes stale
     )
     result = check_open(model, env)
+
+Bound the drift (``s.reality < 4`` above). An unbounded one never ends, the sweep stops at ``max_states``,
+and the result is not ok (``kind == "truncated"``).
 
 Deliberately NOT here:
 
