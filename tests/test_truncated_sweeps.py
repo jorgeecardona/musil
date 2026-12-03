@@ -96,7 +96,7 @@ def test_generate_traces_returns_real_traces_of_the_explored_part_when_asked() -
             assert step.action == "inc" and step.state == prev.state + 1
     # Every recorded edge is covered. A frontier state has moves that are left out.
     covered = {(t[-2].state, t[-1].state) for t in traces}
-    assert covered == {(s, t) for s in graph.states for _a, t in graph.edges[s]}
+    assert covered == {(s, edge[1]) for s in graph.states for edge in graph.edges[s]}
     assert graph.frontier
     assert any((s, s + 1) not in covered for s in graph.frontier)
 
