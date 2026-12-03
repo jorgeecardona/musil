@@ -20,7 +20,7 @@ import time
 from collections.abc import Awaitable, Callable, Generator, Hashable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from inspect import isawaitable
-from typing import cast
+from typing import Literal, cast
 
 from musil.core import Graph, Model, Step, explore
 
@@ -332,13 +332,33 @@ def _path_to[S: Hashable](parent: dict[S, tuple[S, str] | None], state: S) -> tu
 
 
 def generate_traces[S: Hashable](
-    model: Model[S], *, cover: str = "edges", max_traces: int = 100_000, max_states: int = 1_000_000
+    model: Model[S],
+    *,
+    cover: str = "edges",
+    max_traces: int = 100_000,
+    max_states: int = 1_000_000,
+    truncated: Literal["raise", "ok"] = "raise",
 ) -> list[tuple[Step[S], ...]]:
     """Action sequences from the reachable graph (each a tuple of Steps, ``<init>`` first). With
     ``cover='edges'`` (default) the set exercises every reachable transition at least once; with
     ``cover='states'``, a shortest path to each reachable state. Each trace is a shortest stem, so
-    replays stay short."""
+    replays stay short.
+
+    Raises ``ValueError`` when the exploration stops at ``max_states`` (#49): the traces would not
+    cover every reachable transition (or state). Raise ``max_states``. Pass ``truncated="ok"`` to get
+    the traces of the explored part: each one is a real run of the model. What is not covered: some
+    or all moves of the states in ``explore(model, max_states=...).frontier``, and every state and
+    move beyond them.
+
+    ``max_traces`` is a separate cap: the list stops at that many traces and nothing is raised."""
     g = explore(model, max_states=max_states)
+    if g.truncated and truncated != "ok":
+        raise ValueError(
+            f"generate_traces: exploration truncated at max_states ({len(g.states)} states explored, "
+            f"{len(g.frontier)} not fully expanded); the traces would not cover every reachable "
+            f"{'state' if cover == 'states' else 'transition'}. Raise max_states, or pass truncated='ok' "
+            "to get the traces of the explored part."
+        )
     parent, order = _paths(g)
     traces: list[tuple[Step[S], ...]] = []
     if cover == "states":

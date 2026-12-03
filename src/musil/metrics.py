@@ -244,8 +244,19 @@ def solution_cardinality[S: Hashable](
     """How many REACHABLE states satisfy ``predicate`` — the design's "expression cardinality" for
     that intent, counted exactly over the explored state space (not a guessed score). A large number
     for a goal that *should* be reached one way is a redundancy/ambiguity smell; for a recovery goal,
-    more satisfying states can mean more resilience. Interpret in context."""
-    return sum(1 for s in explore(model, max_states=max_states).states if predicate(s))
+    more satisfying states can mean more resilience. Interpret in context.
+
+    Raises ``ValueError`` when the exploration stops at ``max_states`` (#49): the count would be a lower
+    bound, and an ``int`` cannot say so. Raise ``max_states``. For a lower bound on a capped run, use
+    ``len(states_where(graph, predicate))`` on ``graph = explore(model, max_states=...)`` and read
+    ``graph.truncated``."""
+    graph = explore(model, max_states=max_states)
+    if graph.truncated:
+        raise ValueError(
+            f"solution_cardinality: exploration truncated at max_states ({len(graph.states)} states explored); "
+            "the count would be a lower bound. Raise max_states."
+        )
+    return sum(1 for s in graph.states if predicate(s))
 
 
 def _violates[S: Hashable](inv: Invariant[S], state: S) -> bool:
@@ -369,7 +380,11 @@ class PortfolioCoverage:
     - ``covered_values`` / ``dead_values`` — declared field values seen / never seen across the portfolio.
 
     ``ratio`` is covered declared edges over all declared edges (exact ``Fraction``) — the number a ratchet
-    gate floors so coverage cannot rot as the denominator grows."""
+    gate floors so coverage cannot rot as the denominator grows.
+
+    ``truncated`` is True when a model's exploration (or a given ``Graph``) stopped at ``max_states``
+    (#49). Then ``covered_edges``, ``undeclared_edges`` and ``covered_values`` are lower bounds, ``ratio``
+    is a lower bound, and a dead edge or value only means not seen yet."""
 
     covered_edges: frozenset[tuple[str, str]]
     dead_edges: frozenset[tuple[str, str]]
@@ -377,6 +392,7 @@ class PortfolioCoverage:
     covered_values: frozenset[str]
     dead_values: frozenset[str]
     declared_edges: frozenset[tuple[str, str]]
+    truncated: bool = False
 
     @property
     def ratio(self) -> Fraction:
@@ -399,8 +415,10 @@ def portfolio_coverage[S: Hashable](
     declared_values = set(declared) | {dst for dsts in declared.values() for dst in dsts}
     exercised_edges: set[tuple[str, str]] = set()
     exercised_values: set[str] = set()
+    truncated = False
     for item in portfolio:
         graph = item if isinstance(item, Graph) else explore(item, max_states=max_states)
+        truncated = truncated or graph.truncated
         for s in graph.states:
             src = get(s)
             exercised_values.add(src)
@@ -416,6 +434,7 @@ def portfolio_coverage[S: Hashable](
         covered_values=frozenset(exercised_values & declared_values),
         dead_values=frozenset(declared_values - exercised_values),
         declared_edges=declared_edges,
+        truncated=truncated,
     )
 
 
@@ -444,7 +463,11 @@ def assert_covers[S: Hashable](
     3. the coverage ``ratio`` is at least the floor.
 
     Raises ``AssertionError`` on the first failure and returns the report on success. This is the doctrine
-    (ratio floor + named blind-spot set) as one gate."""
+    (ratio floor + named blind-spot set) as one gate.
+
+    Also raises ``AssertionError`` when an exploration stopped at ``max_states`` and no undeclared edge was
+    found (#49): an undeclared edge may lie beyond the cap, and a dead edge may only be not seen yet. An
+    undeclared edge found before the cap is real and is reported first."""
     __tracebackhide__ = True
     report = portfolio_coverage(portfolio, get=get, declared=declared, max_states=max_states)
     blind = frozenset(blind_spots)
@@ -454,6 +477,11 @@ def assert_covers[S: Hashable](
 
     if report.undeclared_edges:
         fail(f"portfolio exercises transitions not in the declared table: {_fmt_edges(report.undeclared_edges)}")
+    if report.truncated:
+        fail(
+            "an exploration stopped at max_states with no undeclared transition found; the coverage is a "
+            "lower bound and proves nothing about the states not reached. Raise max_states."
+        )
     new_dead = report.dead_edges - blind
     if new_dead:
         fail(f"newly uncovered declared transitions (add coverage, or acknowledge in blind_spots): {_fmt_edges(new_dead)}")

@@ -1199,14 +1199,23 @@ class StateViolation[S: Hashable]:
 
 
 def reachable_violations[S: Hashable](
-    model: Model[S], *, max_states: int = 1_000_000, canonicalize: Callable[[S], S] | None = None
+    model: Model[S],
+    *,
+    max_states: int = 1_000_000,
+    canonicalize: Callable[[S], S] | None = None,
+    truncated: Literal["raise", "ok"] = "raise",
 ) -> list[StateViolation[S]]:
     """Every ``(reachable state, broken invariant)`` pair — an exhaustive audit, where ``check`` stops
     at the first. Use it to enumerate *all* the invalid states a model can reach — e.g. to derive the
     exact set of cross-resource combinations that guards must exclude — instead of one shortest
     counterexample. Deadlock is not considered (use ``check`` for that). Each invariant is evaluated
     with the same semantics as ``check``: a string return is a violation carrying that reason.
-    ``canonicalize`` applies symmetry reduction (see ``check``)."""
+    ``canonicalize`` applies symmetry reduction (see ``check``).
+
+    Raises ``ValueError`` when the exploration stops at ``max_states`` (#49): the list would be
+    partial, and an empty list would read as "no violation". Raise ``max_states``. Pass
+    ``truncated="ok"`` to get the partial list: every entry in it is a real violation, and states
+    beyond the cap are not audited."""
     g = explore(model, max_states=max_states, canonicalize=canonicalize)
     out: list[StateViolation[S]] = []
     for s in g.states:
@@ -1216,4 +1225,10 @@ def reachable_violations[S: Hashable](
                 out.append(StateViolation(state=s, invariant=name, reason=verdict or None))
             elif not verdict:
                 out.append(StateViolation(state=s, invariant=name))
+    if g.truncated and truncated != "ok":
+        raise ValueError(
+            f"reachable_violations: exploration truncated at max_states ({len(g.states)} states explored, "
+            f"{len(out)} violation(s) found so far); the list is partial. Raise max_states, or pass "
+            "truncated='ok' to get the partial list."
+        )
     return out

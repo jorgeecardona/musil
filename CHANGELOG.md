@@ -33,6 +33,25 @@ All notable changes to musil are documented here. Versioning is [SemVer](https:/
   `assert_violates(result)`: it fails on a truncated result, because a cut sweep proves nothing.
 - `OpenResult` and `OpenLivenessResult` have `kind` and `truncated`, read from the result they wrap.
 
+### Changed: a count, a list or a trace set from a run that stops at `max_states` is not returned as complete (#49)
+
+- `musil.metrics.solution_cardinality` raises `ValueError` when the exploration stops at
+  `max_states`. Before, it returned a lower bound as if it were the count.
+- `musil.core.reachable_violations` raises `ValueError` when the exploration stops at `max_states`.
+  Before, it returned a partial list, and an empty one read as "no violation".
+- `musil.conformance.generate_traces` raises `ValueError` when the exploration stops at
+  `max_states`. Before, it returned traces that did not cover every reachable transition.
+- `musil.metrics.assert_covers` fails when an exploration stops at `max_states` and no undeclared
+  transition was found. `PortfolioCoverage` has `truncated`.
+- `musil.graph.to_dot` (and `musil --dot`) puts `TRUNCATED at max_states` in the title of a capped
+  graph and draws the states that were not fully expanded dashed.
+- Who is affected: code that calls one of these on a model that does not finish under `max_states`
+  (default 1,000,000 states). A run that finishes behaves as before.
+- What to do: raise `max_states` until the exploration finishes. For a deliberately capped run, pass
+  `truncated="ok"` to `reachable_violations` or `generate_traces`: every violation and every trace
+  returned is real, and the part beyond the cap is not covered. For a lower bound on a count, use
+  `len(states_where(graph, predicate))` and read `graph.truncated`.
+
 ### Fixed
 
 - `check_liveness`, `check_liveness_of`, `check_liveness_open` and `check_ltl` no longer report a
