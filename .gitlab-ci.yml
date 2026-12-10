@@ -63,6 +63,21 @@ ci:
         moon run :ci -c 1
       fi
 
+# The suite on every supported Python. `ci` above runs lint, typecheck, docs and the release on
+# the pinned 3.12. No allow_failure and no retry: a red version stays red.
+test-python:
+  # Not bookworm-slim: that tag is uv 0.9.30, which only knows Python 3.15.0a5.
+  image: ghcr.io/astral-sh/uv:debian-slim
+  needs: []
+  interruptible: true
+  parallel:
+    matrix:
+      - UV_PYTHON: ["3.12", "3.13", "3.14", "3.15"]
+  variables:
+    UV_PYTHON_PREFERENCE: only-managed
+  script:
+    - uv run --frozen pytest -q
+
 # Publish the docs to GitLab Pages -- ad-free, replacing Read the Docs. A job named
 # `pages` whose artifact is public/ is what GitLab serves. Builds the same mkdocs site
 # as the `docs` task (strict), but into public/. main only; independent of `ci` (docs

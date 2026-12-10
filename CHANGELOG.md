@@ -4,6 +4,10 @@ All notable changes to musil are documented here. Versioning is [SemVer](https:/
 
 ## [Unreleased]
 
+### Changed: Python 3.14 and 3.15
+
+- Python 3.14 and 3.15 are tested and supported. CI runs the suite on 3.12, 3.13, 3.14 and 3.15.
+
 ### Added: check a model of independent parts one part at a time (#47)
 
 - `musil.decompose.check_decomposed(model, footprints)` returns the verdict of `check(model)` and
