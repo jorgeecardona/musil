@@ -4,6 +4,12 @@ All notable changes to musil are documented here. Versioning is [SemVer](https:/
 
 ## [Unreleased]
 
+### Added: run the checked actions as the application code
+
+- `musil.machine.Machine(model, store).apply(name)` changes the state in your store with the same
+  actions that `check` explores. It refuses a false guard or a broken invariant, and raises
+  `Conflict` when another writer changed the state first.
+
 ### Changed: Python 3.14 and 3.15
 
 - Python 3.14 and 3.15 are tested and supported. CI runs the suite on 3.12, 3.13, 3.14 and 3.15.

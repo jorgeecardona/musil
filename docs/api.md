@@ -77,6 +77,8 @@ Checking that real code behaves like the model. Trace replay and refinement.
 
 ::: musil.refine
 
+::: musil.machine
+
 ## Analysis, tracing & tooling
 
 Coverage and vacuity, counterexample tools, model diffing, caching, profiling, and the adoption
