@@ -1,9 +1,10 @@
+import asyncio
 from dataclasses import dataclass, replace
 
 import pytest
 
 from musil import Action, Model, check
-from musil.machine import Conflict, Machine, MemoryStore, Refused
+from musil.machine import AsyncMachine, Conflict, Machine, MemoryStore, Refused
 
 
 @dataclass(frozen=True)
@@ -58,3 +59,25 @@ def test_a_write_on_a_stale_state_is_a_conflict():
     store = _OtherWriterStore(Quota())
     with pytest.raises(Conflict):
         Machine(_model(), store).apply("create")
+
+
+class _AsyncStore:
+    def __init__(self) -> None:
+        self.memory = MemoryStore(Quota())
+
+    async def load(self) -> Quota:
+        return self.memory.load()
+
+    async def compare_and_set(self, expected: Quota, new: Quota) -> bool:
+        return self.memory.compare_and_set(expected, new)
+
+
+def test_async_machine_runs_and_refuses_like_machine():
+    async def run() -> None:
+        machine = AsyncMachine(_model(), _AsyncStore())
+        assert await machine.apply("create") == Quota(1)
+        with pytest.raises(Refused):
+            await machine.apply("create")
+        assert await machine.state() == Quota(1)
+
+    asyncio.run(run())

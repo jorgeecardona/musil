@@ -8,7 +8,9 @@ All notable changes to musil are documented here. Versioning is [SemVer](https:/
 
 - `musil.machine.Machine(model, store).apply(name)` changes the state in your store with the same
   actions that `check` explores. It refuses a false guard or a broken invariant, and raises
-  `Conflict` when another writer changed the state first.
+  `Conflict` when another writer changed the state first. `AsyncMachine` does the same with a
+  store that uses `await`. You implement the store (`load`, `compare_and_set`) with your database
+  code.
 
 ### Changed: Python 3.14 and 3.15
 
