@@ -109,3 +109,12 @@ needs:
       When the developer installs musil, they can use it with only the standard library.
     sources:
       - {kind: secondary, date: 2026-11-07, locator: "README.md#install"}
+  - id: MU-12
+    text: When the developer runs an application that has a musil model, the application
+      can change the modelled state only through the checked actions, so code that differs
+      from the model is refused or fails CI.
+    sources:
+    - kind: secondary
+      who: developer checking a stateful system in Python
+      date: '2026-12-22'
+      locator: "pm session f17082c6, the user's messages on tying the model to PaaS, Tyko and CRM code"
