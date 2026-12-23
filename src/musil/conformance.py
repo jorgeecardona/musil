@@ -22,7 +22,8 @@ from dataclasses import dataclass
 from inspect import isawaitable
 from typing import Literal, cast
 
-from musil.core import Graph, Model, Step, explore
+from musil.core import Graph, Model, Step, actions_source, explore
+from musil.machine import AsyncMachine, AsyncStore, Conflict, Machine, MemoryStore, Refused, Store
 
 __all__ = [
     "Checkpoint",
@@ -32,11 +33,13 @@ __all__ = [
     "Divergence",
     "ScenarioResult",
     "areplay",
+    "areplay_store",
     "assert_converged",
     "assert_scenarios",
     "drive_scenarios",
     "generate_traces",
     "replay",
+    "replay_store",
 ]
 
 
@@ -465,3 +468,132 @@ async def areplay[R, S: Hashable](
     except StopIteration as stop:
         result: ConformanceResult[S] = stop.value
         return result
+
+
+type _Path[S] = tuple[Step[S], ...]
+
+
+def _after[S: Hashable](model: Model[S], state: S, name: str) -> S | None:
+    """The state ``Machine`` writes for ``name`` in ``state``, or None when it refuses."""
+    try:
+        return Machine(model, MemoryStore(state)).apply(name)
+    except Refused:
+        return None
+
+
+def _moves[S: Hashable](model: Model[S], max_states: int) -> list[tuple[_Path[S], str, S | None]]:
+    """One entry for each reachable state and action name: the path to the state, the name, and
+    the state ``Machine`` writes (None when it refuses)."""
+    initial = model.initial_states()
+    if len(initial) != 1:
+        raise ValueError(f"replay_store: the model must have one initial state, got {len(initial)}")
+    source = actions_source(model)
+    names = dict.fromkeys(action.name for action in model.actions)
+    paths: dict[S, _Path[S]] = {initial[0]: (Step(action="<init>", state=initial[0]),)}
+    queue = [initial[0]]
+    for state in queue:  # the queue grows while it is read: breadth first
+        for action in source(state):
+            names[action.name] = None
+            after = _after(model, state, action.name)
+            if after is None or after in paths:
+                continue
+            if len(paths) >= max_states:
+                raise ValueError(
+                    f"replay_store: more than max_states={max_states} reachable states"
+                )
+            paths[after] = (*paths[state], Step(action=action.name, state=after))
+            queue.append(after)
+    return [(paths[state], name, _after(model, state, name)) for state in queue for name in names]
+
+
+async def areplay_store[S: Hashable](
+    model: Model[S],
+    make_store: Callable[[], AsyncStore[S]],
+    *,
+    max_states: int = 10_000,
+) -> ConformanceResult[S]:
+    """``replay_store`` for an ``AsyncStore``. ``make_store`` itself is a plain function."""
+    traces_run = 0
+    steps_run = 0
+
+    def differs(step: int, action: str, expected: S, actual: S) -> ConformanceResult[S]:
+        divergence = Divergence(traces_run - 1, step, action, expected, actual)
+        return ConformanceResult(False, traces_run, steps_run, divergence)
+
+    for path, name, result in _moves(model, max_states):
+        traces_run += 1
+        store = make_store()
+        machine = AsyncMachine(model, store)
+        state = path[-1].state
+        actual = await store.load()
+        if actual != path[0].state:
+            return differs(0, "<init>", path[0].state, actual)
+        # The shortest path to ``state``, then the one move under test.
+        moves = [(step.action, step.state) for step in path[1:]]
+        moves.append((name, state if result is None else result))
+        before = path[0].state
+        for index, (action, expected) in enumerate(moves, start=1):
+            refused = result is None and index == len(moves)
+            try:
+                await machine.apply(action)
+                wrong = refused  # a refused action must raise
+            except Refused:
+                wrong = not refused
+            except Conflict:
+                wrong = True
+            steps_run += 1
+            actual = await store.load()
+            if wrong or actual != expected:
+                return differs(index, action, expected, actual)
+            if before != expected:
+                accepted = await store.compare_and_set(before, expected)
+                actual = await store.load()
+                if accepted or actual != expected:
+                    return differs(index, "<stale write>", expected, actual)
+            before = expected
+    return ConformanceResult(True, traces_run, steps_run)
+
+
+class _Awaited[S: Hashable]:
+    """An ``AsyncStore`` over a ``Store``. Its coroutines never suspend."""
+
+    def __init__(self, store: Store[S]) -> None:
+        self._store = store
+
+    async def load(self) -> S:
+        return self._store.load()
+
+    async def compare_and_set(self, expected: S, new: S) -> bool:
+        return self._store.compare_and_set(expected, new)
+
+
+def replay_store[S: Hashable](
+    model: Model[S],
+    make_store: Callable[[], Store[S]],
+    *,
+    max_states: int = 10_000,
+) -> ConformanceResult[S]:
+    """Run every allowed and refused action of ``model`` on the application's store.
+
+    For each reachable state and each action name, it takes a new store from ``make_store``, goes
+    to the state by the shortest path through ``Machine``, and applies the action. A refused action
+    must leave the stored state unchanged. After each change, a write that expects the old state
+    must be rejected. The result stops at the first difference.
+
+    What it does not cover: code that writes the state without ``Machine``, and writers that run at
+    the same time.
+
+    Args:
+        make_store: Returns a clean store that holds the model's initial state.
+        max_states: The most reachable states to visit.
+
+    Raises:
+        ValueError: more than ``max_states`` states, or more than one initial state.
+    """
+    run = areplay_store(model, lambda: _Awaited(make_store()), max_states=max_states)
+    try:
+        run.send(None)
+    except StopIteration as stop:
+        return cast("ConformanceResult[S]", stop.value)
+    run.close()
+    raise RuntimeError("replay_store: the store suspended; use areplay_store")

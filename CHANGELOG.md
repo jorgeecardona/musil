@@ -4,6 +4,12 @@ All notable changes to musil are documented here. Versioning is [SemVer](https:/
 
 ## [Unreleased]
 
+### Added: replay a model on your store
+
+- `musil.conformance.replay_store(model, make_store)` runs every allowed and refused action of the
+  model on your store, from a clean store each time, and reports the first difference.
+  `areplay_store` does the same with a store that uses `await`.
+
 ### Added: run the checked actions as the application code
 
 - `musil.machine.Machine(model, store).apply(name)` changes the state in your store with the same
