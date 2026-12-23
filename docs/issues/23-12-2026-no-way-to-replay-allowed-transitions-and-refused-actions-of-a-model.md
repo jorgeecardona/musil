@@ -1,9 +1,10 @@
 ---
 title: No way to replay allowed transitions and refused actions of a model on a real store
-status: open
+status: done
 area: conformance
 owner: null
 filed: 2026-12-23
+fixed_in: 4d88dfb
 needs:
   - MU-13
 scope: "?"

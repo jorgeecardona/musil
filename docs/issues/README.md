@@ -66,9 +66,7 @@ cabildo issues show <slug>
 <!-- BEGIN GENERATED INDEX: `prodc issue reindex` -->
 | Issue | Area | Scope | Verify | Status | Waiting on |
 |---|---|---|---|---|---|
-| [No way to force an application to change modelled state only through the checked actions](22-12-2026-no-way-to-force-an-application-to-change-modelled-state-only-through.md) | conformance | ? | test | open | — |
-| [No way to replay allowed transitions and refused actions of a model on a real store](23-12-2026-no-way-to-replay-allowed-transitions-and-refused-actions-of-a-model.md) | conformance | ? | test | open | — |
 | [check holds every state in RAM, so the reachable space must fit in memory](12-08-2026-check-holds-every-state-in-ram-so-the-reachable-space-must-fit.md) | core | M | inspect | open | — |
 
-_3 open — 3 open; 8 done. Generated; edit the files, then `prodc issue reindex`._
+_1 open — 1 open; 10 done. Generated; edit the files, then `prodc issue reindex`._
 <!-- END GENERATED INDEX -->

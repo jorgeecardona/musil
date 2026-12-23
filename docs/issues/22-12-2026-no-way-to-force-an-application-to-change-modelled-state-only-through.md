@@ -1,9 +1,10 @@
 ---
 title: No way to force an application to change modelled state only through the checked actions
-status: open
+status: done
 area: conformance
 owner: null
 filed: 2026-12-22
+fixed_in: 2c014c1
 needs:
   - MU-12
 scope: "?"
