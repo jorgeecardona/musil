@@ -116,3 +116,13 @@ needs:
       who: developer checking a stateful system in Python
       date: '2026-12-22'
       locator: "pm session f17082c6, the user's messages on tying the model to PaaS, Tyko and CRM code"
+  - id: MU-13
+    text: When the developer has a musil model and a real store for its state, a test
+      can run every transition the model allows and every action it refuses against
+      that store, each sequence from a clean store, and show the first step where the
+      two differ.
+    sources:
+    - kind: secondary
+      who: developer checking a stateful system in Python
+      date: '2026-12-23'
+      locator: "cabildo message 28151, cabildo pm relaying the user's question on replaying a model on a real store"
