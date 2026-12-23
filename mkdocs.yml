@@ -109,6 +109,7 @@ nav:
     - Finite-state machines:
       - Traffic light: examples/traffic_light.md
       - Service lifecycle: examples/service_lifecycle.md
+      - Grants app (checked actions as the only write): examples/grants_app.md
     - Search & planning:
       - River crossing (wolf/goat/cabbage): examples/river_crossing.md
     - Analysis & proof:
