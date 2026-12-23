@@ -6,7 +6,6 @@ needs:
     text: >
       When the developer checks a model, they can get the shortest trace to a broken invariant, or a
       confirmation that no reachable state breaks one.
-    must: true
     sources:
       - {kind: secondary, date: 2026-11-07, locator: "README.md#key-features (Safety)"}
     proofs:
@@ -18,7 +17,6 @@ needs:
     text: >
       When the developer gives each actor's actions, they can find a race that only some interleavings
       hit.
-    must: true
     sources:
       - {kind: secondary, date: 2026-11-07, locator: "README.md#quickstart"}
     proofs:
